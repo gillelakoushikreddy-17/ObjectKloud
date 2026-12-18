@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
-from objectcloud.core.config import AppEnvironment, LogFormat, LogLevel, Settings, get_settings
+from objectcloud.core.config import (
+    PROJECT_ROOT,
+    AppEnvironment,
+    LogFormat,
+    LogLevel,
+    Settings,
+    get_settings,
+)
 
 
 def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -18,6 +27,8 @@ def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
         "OBJECTCLOUD_API_V1_PREFIX",
         "OBJECTCLOUD_LOG_LEVEL",
         "OBJECTCLOUD_LOG_FORMAT",
+        "OBJECTCLOUD_EMBEDDEDDB_PATH",
+        "OBJECTCLOUD_STORAGE_PATH",
     ):
         monkeypatch.delenv(env_var, raising=False)
 
@@ -29,10 +40,18 @@ def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.api_v1_prefix == "/api/v1"
     assert settings.log_level is LogLevel.INFO
     assert settings.log_format is LogFormat.CONSOLE
+    assert settings.embeddeddb_path == (PROJECT_ROOT / "data/embeddeddb").resolve()
+    assert settings.storage_path == (PROJECT_ROOT / "data/segments").resolve()
 
 
-def test_settings_loads_environment_overrides(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify environment variables override Settings defaults and normalize case."""
+def test_settings_loads_environment_overrides(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    """Verify environment variables override Settings defaults and normalize values."""
+    custom_db = tmp_path / "custom_db"
+    custom_segments = tmp_path / "custom_segments"
+
     monkeypatch.setenv("OBJECTCLOUD_APP_NAME", "ObjectCloudStaging")
     monkeypatch.setenv("OBJECTCLOUD_APP_VERSION", "1.2.3")
     monkeypatch.setenv("OBJECTCLOUD_APP_ENV", "STAGING")
@@ -40,6 +59,8 @@ def test_settings_loads_environment_overrides(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setenv("OBJECTCLOUD_API_V1_PREFIX", "/api/v1/")
     monkeypatch.setenv("OBJECTCLOUD_LOG_LEVEL", "debug")
     monkeypatch.setenv("OBJECTCLOUD_LOG_FORMAT", "JSON")
+    monkeypatch.setenv("OBJECTCLOUD_EMBEDDEDDB_PATH", str(custom_db))
+    monkeypatch.setenv("OBJECTCLOUD_STORAGE_PATH", str(custom_segments))
 
     get_settings.cache_clear()
     settings = get_settings()
@@ -51,6 +72,20 @@ def test_settings_loads_environment_overrides(monkeypatch: pytest.MonkeyPatch) -
     assert settings.api_v1_prefix == "/api/v1"
     assert settings.log_level is LogLevel.DEBUG
     assert settings.log_format is LogFormat.JSON
+    assert settings.embeddeddb_path == custom_db.resolve()
+    assert settings.storage_path == custom_segments.resolve()
+
+
+def test_relative_storage_paths_resolve_from_project_root() -> None:
+    """Verify relative paths anchor to PROJECT_ROOT regardless of working directory."""
+    settings = Settings(
+        _env_file=None,
+        embeddeddb_path=Path("var/custom_db"),
+        storage_path=Path("var/custom_segments"),
+    )
+
+    assert settings.embeddeddb_path == (PROJECT_ROOT / "var/custom_db").resolve()
+    assert settings.storage_path == (PROJECT_ROOT / "var/custom_segments").resolve()
 
 
 def test_api_prefix_validation() -> None:

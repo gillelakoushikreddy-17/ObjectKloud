@@ -9,6 +9,7 @@ description = "ObjectCloud: an S3-inspired, zero-knowledge object storage platfo
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "embeddeddb>=0.1.0",
     "fastapi>=0.110.0",
     "pydantic-settings>=2.2.0",
     "uvicorn[standard]>=0.28.0",
@@ -61,3 +62,7 @@ no_implicit_optional = true
 warn_redundant_casts = true
 warn_unused_ignores = true
 plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["embeddeddb", "embeddeddb.*"]
+ignore_missing_imports = true

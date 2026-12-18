@@ -34,6 +34,12 @@ htmlcov/
 *~
 .DS_Store
 
+# Local database and object storage data
+data/
+*.data
+*.wal
+*.lock
+
 # Temporary files
 tmp/
 *.tmp

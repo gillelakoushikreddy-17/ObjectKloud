@@ -5,6 +5,18 @@ from __future__ import annotations
 from objectcloud.application.health import HealthService, ReadinessState
 
 
+class _StubDatabaseProbe:
+    def __init__(self, *, healthy: bool, label: str) -> None:
+        self._healthy = healthy
+        self._label = label
+
+    def is_healthy(self) -> bool:
+        return self._healthy
+
+    def status_label(self) -> str:
+        return self._label
+
+
 def test_readiness_state_lifecycle_transitions() -> None:
     """Verify initialization and shutdown transitions on ReadinessState."""
     state = ReadinessState()
@@ -60,3 +72,31 @@ def test_health_service_reports_liveness_readiness_and_system_info() -> None:
     assert info.version == "0.1.0"
     assert info.environment == "testing"
     assert info.api_version == "v1"
+
+
+def test_health_service_includes_database_probe_status() -> None:
+    """Verify HealthService incorporates DatabaseHealthProbe into readiness."""
+    state = ReadinessState(initialized=True)
+
+    healthy_service = HealthService(
+        app_name="ObjectCloud",
+        app_version="0.1.0",
+        environment="testing",
+        readiness=state,
+        database_probe=_StubDatabaseProbe(healthy=True, label="ready"),
+    )
+    ready_result = healthy_service.check_readiness()
+    assert ready_result.ready is True
+    assert ready_result.checks == {"application": "initialized", "database": "ready"}
+
+    unhealthy_service = HealthService(
+        app_name="ObjectCloud",
+        app_version="0.1.0",
+        environment="testing",
+        readiness=state,
+        database_probe=_StubDatabaseProbe(healthy=False, label="poisoned"),
+    )
+    unhealthy_result = unhealthy_service.check_readiness()
+    assert unhealthy_result.ready is False
+    assert unhealthy_result.status == "not_ready"
+    assert unhealthy_result.checks == {"application": "initialized", "database": "poisoned"}

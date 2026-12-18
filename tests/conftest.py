@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -24,8 +25,8 @@ def reset_runtime_state() -> Iterator[None]:
 
 
 @pytest.fixture
-def test_settings() -> Settings:
-    """Return isolated deterministic settings for tests."""
+def test_settings(tmp_path: Path) -> Settings:
+    """Return isolated deterministic settings backed by tmp_path."""
     return Settings(
         app_name="ObjectCloudTest",
         app_version="0.1.0-test",
@@ -34,6 +35,8 @@ def test_settings() -> Settings:
         api_v1_prefix="/api/v1",
         log_level=LogLevel.INFO,
         log_format=LogFormat.CONSOLE,
+        embeddeddb_path=tmp_path / "embeddeddb",
+        storage_path=tmp_path / "segments",
     )
 
 
@@ -45,7 +48,10 @@ def app(test_settings: Settings) -> FastAPI:
 
 @pytest.fixture
 async def client(app: FastAPI) -> AsyncIterator[httpx.AsyncClient]:
-    """Return an HTTPX AsyncClient wired to the FastAPI app via ASGITransport."""
+    """Return an HTTPX AsyncClient wired to a lifespan-managed FastAPI app."""
     transport = httpx.ASGITransport(app=app)
-    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as async_client:
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://testserver") as async_client,
+    ):
         yield async_client

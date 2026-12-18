@@ -5,6 +5,8 @@ from __future__ import annotations
 import threading
 from dataclasses import dataclass
 
+from objectcloud.application.storage import DatabaseHealthProbe
+
 
 @dataclass(frozen=True, slots=True)
 class LivenessResult:
@@ -84,14 +86,16 @@ class HealthService:
         app_version: str,
         environment: str,
         readiness: ReadinessState,
+        database_probe: DatabaseHealthProbe | None = None,
     ) -> None:
         self._app_name = app_name
         self._app_version = app_version
         self._environment = environment
         self._readiness = readiness
+        self._database_probe = database_probe
 
     def check_liveness(self) -> LivenessResult:
-        """Return process liveness status."""
+        """Return process liveness status without performing storage or DB I/O."""
         return LivenessResult(
             status="alive",
             service=self._app_name,
@@ -99,23 +103,27 @@ class HealthService:
         )
 
     def check_readiness(self) -> ReadinessResult:
-        """Evaluate whether the application is initialized and ready to serve requests."""
+        """Evaluate whether application initialization and persistence are ready."""
         if self._readiness.is_ready:
-            return ReadinessResult(
-                ready=True,
-                status="ready",
-                service=self._app_name,
-                version=self._app_version,
-                checks={"application": "initialized"},
-            )
+            app_check = "initialized"
+        elif self._readiness.is_shutting_down:
+            app_check = "shutting_down"
+        else:
+            app_check = "initializing"
 
-        app_status = "shutting_down" if self._readiness.is_shutting_down else "initializing"
+        checks: dict[str, str] = {"application": app_check}
+        db_ready = True
+        if self._database_probe is not None:
+            db_ready = self._database_probe.is_healthy()
+            checks["database"] = self._database_probe.status_label()
+
+        ready = self._readiness.is_ready and db_ready
         return ReadinessResult(
-            ready=False,
-            status="not_ready",
+            ready=ready,
+            status="ready" if ready else "not_ready",
             service=self._app_name,
             version=self._app_version,
-            checks={"application": app_status},
+            checks=checks,
         )
 
     def get_system_info(self, *, api_version: str = "v1") -> SystemInfoResult:

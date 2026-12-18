@@ -4,11 +4,15 @@ from __future__ import annotations
 
 from enum import StrEnum
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from objectcloud import __version__
+
+# Canonical project root (ObjectCloud/) used to resolve relative storage paths reliably.
+PROJECT_ROOT: Path = Path(__file__).resolve().parents[3]
 
 
 class AppEnvironment(StrEnum):
@@ -68,10 +72,18 @@ class Settings(BaseSettings):
         default=LogFormat.CONSOLE,
         description="Output format for centralized log records.",
     )
+    embeddeddb_path: Path = Field(
+        default=Path("data/embeddeddb"),
+        description="Directory path where EmbeddedDB stores its pages, WAL, and lock files.",
+    )
+    storage_path: Path = Field(
+        default=Path("data/segments"),
+        description="Directory path reserved for raw ciphertext segment storage.",
+    )
 
     model_config = SettingsConfigDict(
         env_prefix="OBJECTCLOUD_",
-        env_file=".env",
+        env_file=(PROJECT_ROOT / ".env", ".env"),
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
@@ -97,6 +109,14 @@ class Settings(BaseSettings):
         if not normalized:
             raise ValueError("api_v1_prefix cannot be root '/'.")
         return normalized
+
+    @field_validator("embeddeddb_path", "storage_path", mode="after")
+    @classmethod
+    def resolve_storage_path(cls, value: Path) -> Path:
+        """Anchor relative storage paths to PROJECT_ROOT regardless of working directory."""
+        if not value.is_absolute():
+            return (PROJECT_ROOT / value).resolve()
+        return value.resolve()
 
     @field_validator("log_level", mode="before")
     @classmethod

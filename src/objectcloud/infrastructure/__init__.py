@@ -1,5 +1,13 @@
-"""Infrastructure and persistence adapters package.
+"""Infrastructure and persistence adapters package."""
 
-Future milestones will place EmbeddedDB metadata repositories and raw segment
-object-store implementations here behind application-layer ports.
-"""
+from objectcloud.infrastructure.embeddeddb import (
+    EmbeddedDBIdentifierIndex,
+    EmbeddedDBManager,
+    EmbeddedDBSequenceAllocator,
+)
+
+__all__ = [
+    "EmbeddedDBIdentifierIndex",
+    "EmbeddedDBManager",
+    "EmbeddedDBSequenceAllocator",
+]

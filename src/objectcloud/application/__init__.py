@@ -11,11 +11,19 @@ from objectcloud.application.health import (
     ReadinessState,
     SystemInfoResult,
 )
+from objectcloud.application.storage import (
+    DatabaseHealthProbe,
+    IdentifierIndex,
+    SequenceAllocator,
+)
 
 __all__ = [
+    "DatabaseHealthProbe",
     "HealthService",
+    "IdentifierIndex",
     "LivenessResult",
     "ReadinessResult",
     "ReadinessState",
+    "SequenceAllocator",
     "SystemInfoResult",
 ]
