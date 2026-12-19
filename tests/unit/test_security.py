@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from objectcloud.core.exceptions import AuthenticationError
-from objectcloud.infrastructure.security import JWTTokenService, ScryptPasswordHasher
+from objectkloud.core.exceptions import AuthenticationError
+from objectkloud.infrastructure.security import JWTTokenService, ScryptPasswordHasher
 
 
 def test_scrypt_password_hasher_salts_and_verifies_in_constant_time() -> None:

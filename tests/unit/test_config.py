@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from objectcloud.core.config import (
+from objectkloud.core.config import (
     PROJECT_ROOT,
     AppEnvironment,
     LogFormat,
@@ -20,26 +20,26 @@ _STRONG_PROD_KEY = "e5b8d6f1c4a298701e3b5d7f9a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f
 
 
 def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Verify default Settings values when no OBJECTCLOUD_* env vars are set."""
+    """Verify default Settings values when no OBJECTKLOUD_* env vars are set."""
     for env_var in (
-        "OBJECTCLOUD_APP_NAME",
-        "OBJECTCLOUD_APP_VERSION",
-        "OBJECTCLOUD_APP_ENV",
-        "OBJECTCLOUD_DEBUG",
-        "OBJECTCLOUD_API_V1_PREFIX",
-        "OBJECTCLOUD_LOG_LEVEL",
-        "OBJECTCLOUD_LOG_FORMAT",
-        "OBJECTCLOUD_SECRET_KEY",
-        "OBJECTCLOUD_ACCESS_TOKEN_EXPIRE_MINUTES",
-        "OBJECTCLOUD_DEFAULT_STORAGE_QUOTA_MB",
-        "OBJECTCLOUD_EMBEDDEDDB_PATH",
-        "OBJECTCLOUD_STORAGE_PATH",
+        "OBJECTKLOUD_APP_NAME",
+        "OBJECTKLOUD_APP_VERSION",
+        "OBJECTKLOUD_APP_ENV",
+        "OBJECTKLOUD_DEBUG",
+        "OBJECTKLOUD_API_V1_PREFIX",
+        "OBJECTKLOUD_LOG_LEVEL",
+        "OBJECTKLOUD_LOG_FORMAT",
+        "OBJECTKLOUD_SECRET_KEY",
+        "OBJECTKLOUD_ACCESS_TOKEN_EXPIRE_MINUTES",
+        "OBJECTKLOUD_DEFAULT_STORAGE_QUOTA_MB",
+        "OBJECTKLOUD_EMBEDDEDDB_PATH",
+        "OBJECTKLOUD_STORAGE_PATH",
     ):
         monkeypatch.delenv(env_var, raising=False)
 
     settings = Settings(_env_file=None)
 
-    assert settings.app_name == "ObjectCloud"
+    assert settings.app_name == "ObjectKloud"
     assert settings.app_env is AppEnvironment.DEVELOPMENT
     assert settings.debug is False
     assert settings.api_v1_prefix == "/api/v1"
@@ -59,23 +59,23 @@ def test_settings_loads_environment_overrides(
     custom_db = tmp_path / "custom_db"
     custom_segments = tmp_path / "custom_segments"
 
-    monkeypatch.setenv("OBJECTCLOUD_APP_NAME", "ObjectCloudStaging")
-    monkeypatch.setenv("OBJECTCLOUD_APP_VERSION", "1.2.3")
-    monkeypatch.setenv("OBJECTCLOUD_APP_ENV", "STAGING")
-    monkeypatch.setenv("OBJECTCLOUD_DEBUG", "true")
-    monkeypatch.setenv("OBJECTCLOUD_API_V1_PREFIX", "/api/v1/")
-    monkeypatch.setenv("OBJECTCLOUD_LOG_LEVEL", "debug")
-    monkeypatch.setenv("OBJECTCLOUD_LOG_FORMAT", "JSON")
-    monkeypatch.setenv("OBJECTCLOUD_SECRET_KEY", _STRONG_PROD_KEY)
-    monkeypatch.setenv("OBJECTCLOUD_ACCESS_TOKEN_EXPIRE_MINUTES", "90")
-    monkeypatch.setenv("OBJECTCLOUD_DEFAULT_STORAGE_QUOTA_MB", "2048")
-    monkeypatch.setenv("OBJECTCLOUD_EMBEDDEDDB_PATH", str(custom_db))
-    monkeypatch.setenv("OBJECTCLOUD_STORAGE_PATH", str(custom_segments))
+    monkeypatch.setenv("OBJECTKLOUD_APP_NAME", "ObjectKloudStaging")
+    monkeypatch.setenv("OBJECTKLOUD_APP_VERSION", "1.2.3")
+    monkeypatch.setenv("OBJECTKLOUD_APP_ENV", "STAGING")
+    monkeypatch.setenv("OBJECTKLOUD_DEBUG", "true")
+    monkeypatch.setenv("OBJECTKLOUD_API_V1_PREFIX", "/api/v1/")
+    monkeypatch.setenv("OBJECTKLOUD_LOG_LEVEL", "debug")
+    monkeypatch.setenv("OBJECTKLOUD_LOG_FORMAT", "JSON")
+    monkeypatch.setenv("OBJECTKLOUD_SECRET_KEY", _STRONG_PROD_KEY)
+    monkeypatch.setenv("OBJECTKLOUD_ACCESS_TOKEN_EXPIRE_MINUTES", "90")
+    monkeypatch.setenv("OBJECTKLOUD_DEFAULT_STORAGE_QUOTA_MB", "2048")
+    monkeypatch.setenv("OBJECTKLOUD_EMBEDDEDDB_PATH", str(custom_db))
+    monkeypatch.setenv("OBJECTKLOUD_STORAGE_PATH", str(custom_segments))
 
     get_settings.cache_clear()
     settings = get_settings()
 
-    assert settings.app_name == "ObjectCloudStaging"
+    assert settings.app_name == "ObjectKloudStaging"
     assert settings.app_version == "1.2.3"
     assert settings.app_env is AppEnvironment.STAGING
     assert settings.debug is True

@@ -2,17 +2,17 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-18
-- **Deciders:** ObjectCloud Engineering
+- **Deciders:** ObjectKloud Engineering
 
 ## Context
 
-ObjectCloud stores metadata in the custom local **EmbeddedDB** engine (`embeddeddb`), whose B+ tree keys must strictly be Python signed 64-bit integers (`[-2^63, 2^63 - 1]`), and whose values must be raw `bytes`.
+ObjectKloud stores metadata in the custom local **EmbeddedDB** engine (`embeddeddb`), whose B+ tree keys must strictly be Python signed 64-bit integers (`[-2^63, 2^63 - 1]`), and whose values must be raw `bytes`.
 
-However, ObjectCloud domain entities are identified externally by strings—such as usernames (`"koushik"`), bucket names (`"photos"`), and object keys (`"2026/holiday/beach.png"`).
+However, ObjectKloud domain entities are identified externally by strings—such as usernames (`"koushik"`), bucket names (`"photos"`), and object keys (`"2026/holiday/beach.png"`).
 
 ## Decision
 
-We will map external string identifiers to internal `int64` primary keys using two foundational adapters in `objectcloud.infrastructure.embeddeddb`:
+We will map external string identifiers to internal `int64` primary keys using two foundational adapters in `objectkloud.infrastructure.embeddeddb`:
 
 1. **`EmbeddedDBSequenceAllocator` (`_sequences` tree):** Atomically increments and persists monotonic 64-bit integer IDs per sequence name inside `EmbeddedDB` transactions.
 2. **`EmbeddedDBIdentifierIndex` (`_string_to_id` tree):** Computes a deterministic signed 64-bit BLAKE2b bucket key for `f"{namespace}\x00{key}"`, stores a JSON list of exact `{"ns", "k", "id"}` entries at that bucket key, and matches on exact `(namespace, key)` equality.
@@ -31,7 +31,7 @@ We will map external string identifiers to internal `int64` primary keys using t
 
 - **Zero silent collisions:** Even if two distinct `(namespace, key)` pairs ever produce the same 64-bit digest, both remain independently stored and resolvable in the same bucket list.
 - **Namespace & prefix safety:** Separating `namespace` and `key` with a null byte (`\x00`) prevents cross-boundary collisions such as `("a/b", "c")` vs `("a", "b/c")`.
-- **Clean dependency boundary:** Application services depend only on `SequenceAllocator` and `IdentifierIndex` `Protocol`s in `objectcloud.application.storage`.
+- **Clean dependency boundary:** Application services depend only on `SequenceAllocator` and `IdentifierIndex` `Protocol`s in `objectkloud.application.storage`.
 
 ### Negative / Trade-offs
 

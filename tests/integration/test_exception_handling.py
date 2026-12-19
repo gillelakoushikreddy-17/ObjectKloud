@@ -6,8 +6,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from objectcloud.core.config import Settings
-from objectcloud.core.exceptions import (
+from objectkloud.core.config import Settings
+from objectkloud.core.exceptions import (
     AuthenticationError,
     AuthorizationError,
     ConflictError,
@@ -16,7 +16,7 @@ from objectcloud.core.exceptions import (
     ServiceUnavailableError,
     ValidationError,
 )
-from objectcloud.main import create_app
+from objectkloud.main import create_app
 
 
 @pytest.fixture
@@ -81,14 +81,14 @@ def exception_app(test_settings: Settings) -> FastAPI:
         ("/_test/quota", 507, "quota_exceeded", "Storage quota exceeded."),
     ],
 )
-async def test_objectcloud_errors_map_to_expected_http_responses(
+async def test_objectkloud_errors_map_to_expected_http_responses(
     exception_app: FastAPI,
     path: str,
     expected_status: int,
     expected_code: str,
     expected_message: str,
 ) -> None:
-    """Verify ObjectCloudError subclasses return consistent structured error payloads."""
+    """Verify ObjectKloudError subclasses return consistent structured error payloads."""
     transport = httpx.ASGITransport(app=exception_app)
     async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
         response = await client.get(path)

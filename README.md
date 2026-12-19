@@ -1,6 +1,6 @@
-# ObjectCloud
+# ObjectKloud
 
-ObjectCloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
+ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
 > **Current Stage:** Milestone 03 — Users, Authentication & Atomic Storage Quotas (`users` tree, salted `scrypt` password hashing, stateless HS256 JWT tokens, and atomic quota accounting).
 
@@ -8,14 +8,14 @@ ObjectCloud is an S3-inspired, zero-knowledge object storage platform built with
 
 ## Architecture Overview
 
-ObjectCloud uses a **Modular Monolith** architecture with strict inward dependency direction across five core layers:
+ObjectKloud uses a **Modular Monolith** architecture with strict inward dependency direction across five core layers:
 
-1. **API / Presentation Layer (`src/objectcloud/api/`)**: FastAPI routers, versioned `/api/v1` endpoints, probe endpoints (`/health/live`, `/health/ready`), Pydantic request/response schemas, dependency injection providers, and exception-to-HTTP translation.
-2. **Application / Service Layer (`src/objectcloud/application/`)**: Framework-agnostic use cases (`HealthService`, `ReadinessState`) and explicit `Protocol` ports (`DatabaseHealthProbe`, `SequenceAllocator`, `IdentifierIndex`).
-3. **Domain Layer (`src/objectcloud/domain/`)**: Pure business entities, value objects, and domain invariants (expanded in upcoming milestones without framework coupling).
-4. **Infrastructure / Persistence Layer (`src/objectcloud/infrastructure/`)**: Concrete `EmbeddedDB` adapters (`EmbeddedDBManager`, `EmbeddedDBSequenceAllocator`, `EmbeddedDBIdentifierIndex`, and JSON/64-bit key codec).
-5. **Core Configuration & Shared Components (`src/objectcloud/core/`)**: Environment-based `Settings`, centralized `logging`, and framework-agnostic `ObjectCloudError` hierarchy.
-6. **Bounded-Context Modules (`src/objectcloud/modules/`)**: Cohesive vertical feature slices added as domain capabilities are introduced.
+1. **API / Presentation Layer (`src/objectkloud/api/`)**: FastAPI routers, versioned `/api/v1` endpoints, probe endpoints (`/health/live`, `/health/ready`), Pydantic request/response schemas, dependency injection providers, and exception-to-HTTP translation.
+2. **Application / Service Layer (`src/objectkloud/application/`)**: Framework-agnostic use cases (`HealthService`, `ReadinessState`) and explicit `Protocol` ports (`DatabaseHealthProbe`, `SequenceAllocator`, `IdentifierIndex`).
+3. **Domain Layer (`src/objectkloud/domain/`)**: Pure business entities, value objects, and domain invariants (expanded in upcoming milestones without framework coupling).
+4. **Infrastructure / Persistence Layer (`src/objectkloud/infrastructure/`)**: Concrete `EmbeddedDB` adapters (`EmbeddedDBManager`, `EmbeddedDBSequenceAllocator`, `EmbeddedDBIdentifierIndex`, and JSON/64-bit key codec).
+5. **Core Configuration & Shared Components (`src/objectkloud/core/`)**: Environment-based `Settings`, centralized `logging`, and framework-agnostic `ObjectKloudError` hierarchy.
+6. **Bounded-Context Modules (`src/objectkloud/modules/`)**: Cohesive vertical feature slices added as domain capabilities are introduced.
 
 See [docs/architecture/overview.md](docs/architecture/overview.md), [docs/decisions/0001-modular-monolith.md](docs/decisions/0001-modular-monolith.md), and [docs/decisions/0002-embeddeddb-id-mapping.md](docs/decisions/0002-embeddeddb-id-mapping.md) for detailed design rationale.
 
@@ -24,9 +24,9 @@ See [docs/architecture/overview.md](docs/architecture/overview.md), [docs/decisi
 ## Directory Structure
 
 ```text
-ObjectCloud/
+ObjectKloud/
 ├── src/
-│   └── objectcloud/
+│   └── objectkloud/
 │       ├── __init__.py
 │       ├── main.py
 │       ├── api/
@@ -110,7 +110,7 @@ source .venv/bin/activate
 pip install -e /Users/g.saikrishnareddy/Projects/embeddeddb
 ```
 
-3. Install ObjectCloud in editable mode with development dependencies:
+3. Install ObjectKloud in editable mode with development dependencies:
 
 ```bash
 pip install -e ".[dev]"
@@ -129,13 +129,13 @@ cp .env.example .env
 Start the ASGI server using Uvicorn:
 
 ```bash
-uvicorn objectcloud.main:app --reload --port 8000
+uvicorn objectkloud.main:app --reload --port 8000
 ```
 
 Or using the explicit application factory:
 
 ```bash
-uvicorn objectcloud.main:create_app --factory --reload --port 8000
+uvicorn objectkloud.main:create_app --factory --reload --port 8000
 ```
 
 ### Available Endpoints

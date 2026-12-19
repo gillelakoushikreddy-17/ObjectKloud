@@ -1,4 +1,4 @@
-"""Shared pytest fixtures for ObjectCloud unit and integration tests."""
+"""Shared pytest fixtures for ObjectKloud unit and integration tests."""
 
 from __future__ import annotations
 
@@ -9,9 +9,9 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from objectcloud.core.config import AppEnvironment, LogFormat, LogLevel, Settings, get_settings
-from objectcloud.core.logging import set_request_id
-from objectcloud.main import create_app
+from objectkloud.core.config import AppEnvironment, LogFormat, LogLevel, Settings, get_settings
+from objectkloud.core.logging import set_request_id
+from objectkloud.main import create_app
 
 
 @pytest.fixture(autouse=True)
@@ -28,7 +28,7 @@ def reset_runtime_state() -> Iterator[None]:
 def test_settings(tmp_path: Path) -> Settings:
     """Return isolated deterministic settings backed by tmp_path."""
     return Settings(
-        app_name="ObjectCloudTest",
+        app_name="ObjectKloudTest",
         app_version="0.1.0-test",
         app_env=AppEnvironment.TESTING,
         debug=False,

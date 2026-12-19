@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from objectcloud.core.exceptions import ValidationError
-from objectcloud.infrastructure.embeddeddb import (
+from objectkloud.core.exceptions import ValidationError
+from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBIdentifierIndex,
     EmbeddedDBManager,
     EmbeddedDBSequenceAllocator,
@@ -96,8 +96,8 @@ def test_identifier_index_handles_64bit_hash_collisions_safely(
     tmp_path: Path,
 ) -> None:
     """Verify identical 64-bit bucket hashes do not overwrite or alias distinct keys."""
-    import objectcloud.infrastructure.embeddeddb.index as index_module
-    import objectcloud.infrastructure.embeddeddb.sequences as seq_module
+    import objectkloud.infrastructure.embeddeddb.index as index_module
+    import objectkloud.infrastructure.embeddeddb.sequences as seq_module
 
     # Force every hashed key in both trees to collide onto bucket key 42.
     monkeypatch.setattr(index_module, "bucket_key_for", lambda _text: 42)

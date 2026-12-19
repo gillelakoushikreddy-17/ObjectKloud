@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from objectcloud.core.exceptions import ConflictError, NotFoundError, QuotaExceededError
-from objectcloud.infrastructure.embeddeddb import (
+from objectkloud.core.exceptions import ConflictError, NotFoundError, QuotaExceededError
+from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBManager,
     EmbeddedDBUserRepository,
 )

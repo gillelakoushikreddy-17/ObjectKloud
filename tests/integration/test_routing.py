@@ -5,8 +5,8 @@ from __future__ import annotations
 import httpx
 import pytest
 
-from objectcloud.core.config import AppEnvironment, Settings
-from objectcloud.main import create_app
+from objectkloud.core.config import AppEnvironment, Settings
+from objectkloud.main import create_app
 
 
 @pytest.mark.anyio
@@ -16,7 +16,7 @@ async def test_api_v1_system_info_route(client: httpx.AsyncClient) -> None:
 
     assert response.status_code == 200
     assert response.json() == {
-        "service": "ObjectCloudTest",
+        "service": "ObjectKloudTest",
         "version": "0.1.0-test",
         "environment": "testing",
         "api_version": "v1",

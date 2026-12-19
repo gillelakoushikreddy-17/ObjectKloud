@@ -5,8 +5,8 @@ from __future__ import annotations
 import json
 import logging
 
-from objectcloud.core.config import LogFormat, LogLevel
-from objectcloud.core.logging import (
+from objectkloud.core.config import LogFormat, LogLevel
+from objectkloud.core.logging import (
     ConsoleLogFormatter,
     JsonLogFormatter,
     configure_logging,
@@ -36,7 +36,7 @@ def test_json_formatter_outputs_structured_payload_with_request_id() -> None:
     set_request_id("req-12345")
 
     record = logging.LogRecord(
-        name="objectcloud.test",
+        name="objectkloud.test",
         level=logging.INFO,
         pathname=__file__,
         lineno=42,
@@ -48,7 +48,7 @@ def test_json_formatter_outputs_structured_payload_with_request_id() -> None:
     parsed = json.loads(rendered)
 
     assert parsed["level"] == "INFO"
-    assert parsed["logger"] == "objectcloud.test"
+    assert parsed["logger"] == "objectkloud.test"
     assert parsed["message"] == "Service started on localhost"
     assert parsed["request_id"] == "req-12345"
     assert "timestamp" in parsed
@@ -60,7 +60,7 @@ def test_console_formatter_includes_request_id_when_bound() -> None:
     set_request_id("req-abc")
 
     record = logging.LogRecord(
-        name="objectcloud.api",
+        name="objectkloud.api",
         level=logging.ERROR,
         pathname=__file__,
         lineno=10,
@@ -71,5 +71,5 @@ def test_console_formatter_includes_request_id_when_bound() -> None:
     rendered = formatter.format(record)
 
     assert "ERROR" in rendered
-    assert "objectcloud.api [req=req-abc]" in rendered
+    assert "objectkloud.api [req=req-abc]" in rendered
     assert rendered.endswith("| Boom")

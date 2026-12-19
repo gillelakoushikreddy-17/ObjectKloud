@@ -6,8 +6,8 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from objectcloud.core.config import Settings
-from objectcloud.main import create_app
+from objectkloud.core.config import Settings
+from objectkloud.main import create_app
 
 
 @pytest.mark.anyio
@@ -18,7 +18,7 @@ async def test_health_live_returns_200(client: httpx.AsyncClient) -> None:
     assert response.status_code == 200
     assert response.json() == {
         "status": "alive",
-        "service": "ObjectCloudTest",
+        "service": "ObjectKloudTest",
         "version": "0.1.0-test",
     }
 
@@ -52,7 +52,7 @@ async def test_health_ready_returns_200_when_initialized_and_db_open(
     assert response.status_code == 200
     assert response.json() == {
         "status": "ready",
-        "service": "ObjectCloudTest",
+        "service": "ObjectKloudTest",
         "version": "0.1.0-test",
         "checks": {
             "application": "initialized",
@@ -74,7 +74,7 @@ async def test_health_ready_returns_503_when_database_poisoned(
     assert response.status_code == 503
     assert response.json() == {
         "status": "not_ready",
-        "service": "ObjectCloudTest",
+        "service": "ObjectKloudTest",
         "version": "0.1.0-test",
         "checks": {
             "application": "initialized",
@@ -96,7 +96,7 @@ async def test_health_ready_returns_503_when_shutting_down(
     assert response.status_code == 503
     assert response.json() == {
         "status": "not_ready",
-        "service": "ObjectCloudTest",
+        "service": "ObjectKloudTest",
         "version": "0.1.0-test",
         "checks": {
             "application": "shutting_down",

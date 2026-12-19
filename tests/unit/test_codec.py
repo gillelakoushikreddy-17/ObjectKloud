@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from objectcloud.core.exceptions import ObjectCloudError
-from objectcloud.infrastructure.embeddeddb.codec import (
+from objectkloud.core.exceptions import ObjectKloudError
+from objectkloud.infrastructure.embeddeddb.codec import (
     MAX_INT64,
     MIN_INT64,
     bucket_key_for,
@@ -24,12 +24,12 @@ def test_json_roundtrip_encoding() -> None:
 
 
 def test_decode_json_raises_storage_corrupt_on_invalid_bytes() -> None:
-    """Verify corrupt UTF-8 or malformed JSON raises ObjectCloudError."""
-    with pytest.raises(ObjectCloudError, match="Corrupt JSON payload") as exc_info:
+    """Verify corrupt UTF-8 or malformed JSON raises ObjectKloudError."""
+    with pytest.raises(ObjectKloudError, match="Corrupt JSON payload") as exc_info:
         decode_json(b"{not-valid-json")
     assert exc_info.value.code == "storage_corrupt"
 
-    with pytest.raises(ObjectCloudError, match="Corrupt JSON payload"):
+    with pytest.raises(ObjectKloudError, match="Corrupt JSON payload"):
         decode_json(b"\xff\xfe")
 
 

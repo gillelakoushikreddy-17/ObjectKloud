@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from objectcloud.application.health import HealthService, ReadinessState
+from objectkloud.application.health import HealthService, ReadinessState
 
 
 class _StubDatabaseProbe:
@@ -39,7 +39,7 @@ def test_health_service_reports_liveness_readiness_and_system_info() -> None:
     """Verify HealthService returns accurate liveness, readiness, and metadata results."""
     state = ReadinessState()
     service = HealthService(
-        app_name="ObjectCloud",
+        app_name="ObjectKloud",
         app_version="0.1.0",
         environment="testing",
         readiness=state,
@@ -47,7 +47,7 @@ def test_health_service_reports_liveness_readiness_and_system_info() -> None:
 
     liveness = service.check_liveness()
     assert liveness.status == "alive"
-    assert liveness.service == "ObjectCloud"
+    assert liveness.service == "ObjectKloud"
     assert liveness.version == "0.1.0"
 
     not_ready = service.check_readiness()
@@ -68,7 +68,7 @@ def test_health_service_reports_liveness_readiness_and_system_info() -> None:
     assert shutting_down.checks == {"application": "shutting_down"}
 
     info = service.get_system_info()
-    assert info.service == "ObjectCloud"
+    assert info.service == "ObjectKloud"
     assert info.version == "0.1.0"
     assert info.environment == "testing"
     assert info.api_version == "v1"
@@ -79,7 +79,7 @@ def test_health_service_includes_database_probe_status() -> None:
     state = ReadinessState(initialized=True)
 
     healthy_service = HealthService(
-        app_name="ObjectCloud",
+        app_name="ObjectKloud",
         app_version="0.1.0",
         environment="testing",
         readiness=state,
@@ -90,7 +90,7 @@ def test_health_service_includes_database_probe_status() -> None:
     assert ready_result.checks == {"application": "initialized", "database": "ready"}
 
     unhealthy_service = HealthService(
-        app_name="ObjectCloud",
+        app_name="ObjectKloud",
         app_version="0.1.0",
         environment="testing",
         readiness=state,

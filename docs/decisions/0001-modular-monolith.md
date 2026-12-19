@@ -2,17 +2,17 @@
 
 - **Status:** Accepted
 - **Date:** 2026-12-17
-- **Deciders:** ObjectCloud Engineering
+- **Deciders:** ObjectKloud Engineering
 
 ## Context
 
-ObjectCloud is being built from the ground up as an S3-inspired, zero-knowledge object storage platform. Over future milestones, it will encompass identity and authentication, bucket and namespace management, metadata indexing via an embedded database (`EmbeddedDB`), streaming ciphertext segment storage, and S3-compatible APIs.
+ObjectKloud is being built from the ground up as an S3-inspired, zero-knowledge object storage platform. Over future milestones, it will encompass identity and authentication, bucket and namespace management, metadata indexing via an embedded database (`EmbeddedDB`), streaming ciphertext segment storage, and S3-compatible APIs.
 
 At Milestone 01, we must establish a backend architecture that supports clean incremental growth, strong module isolation, high testability, and future extraction of components without premature operational complexity.
 
 ## Decision
 
-We will structure the ObjectCloud backend as a **Modular Monolith** in Python using **FastAPI**, organized into explicit architectural layers (`api`, `application`, `domain`, `infrastructure`, `core`) and future bounded-context vertical slices (`modules`):
+We will structure the ObjectKloud backend as a **Modular Monolith** in Python using **FastAPI**, organized into explicit architectural layers (`api`, `application`, `domain`, `infrastructure`, `core`) and future bounded-context vertical slices (`modules`):
 
 - `core/`: Environment configuration, centralized logging, and base exception hierarchy.
 - `domain/`: Pure domain models, value objects, and invariants with no framework or I/O dependencies.

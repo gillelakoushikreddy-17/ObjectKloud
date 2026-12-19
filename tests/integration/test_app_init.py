@@ -8,11 +8,11 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from objectcloud.application.health import ReadinessState
-from objectcloud.core.config import AppEnvironment, Settings
-from objectcloud.core.exceptions import ServiceUnavailableError
-from objectcloud.infrastructure.embeddeddb import EmbeddedDBManager
-from objectcloud.main import create_app
+from objectkloud.application.health import ReadinessState
+from objectkloud.core.config import AppEnvironment, Settings
+from objectkloud.core.exceptions import ServiceUnavailableError
+from objectkloud.infrastructure.embeddeddb import EmbeddedDBManager
+from objectkloud.main import create_app
 
 
 def test_create_app_initializes_isolated_state_without_opening_db(tmp_path: Path) -> None:

@@ -6,7 +6,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from objectcloud.core.config import Settings
+from objectkloud.core.config import Settings
 
 
 @pytest.mark.anyio
@@ -112,7 +112,7 @@ async def test_me_requires_valid_bearer_token(
     token = login_resp.json()["access_token"]
     user_id = login_resp.json()["user"]["id"]
 
-    from objectcloud.infrastructure.embeddeddb import EmbeddedDBUserRepository
+    from objectkloud.infrastructure.embeddeddb import EmbeddedDBUserRepository
 
     repo = EmbeddedDBUserRepository(app.state.db_manager)
     repo.adjust_used_bytes(user_id, 4096)

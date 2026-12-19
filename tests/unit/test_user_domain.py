@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 
 import pytest
 
-from objectcloud.core.exceptions import QuotaExceededError, ValidationError
-from objectcloud.domain.users import (
+from objectkloud.core.exceptions import QuotaExceededError, ValidationError
+from objectkloud.domain.users import (
     User,
     validate_password_strength,
     validate_username,

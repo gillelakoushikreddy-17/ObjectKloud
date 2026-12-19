@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pytest
 
-from objectcloud.core.exceptions import ServiceUnavailableError
-from objectcloud.infrastructure.embeddeddb import EmbeddedDBManager
+from objectkloud.core.exceptions import ServiceUnavailableError
+from objectkloud.infrastructure.embeddeddb import EmbeddedDBManager
 
 
 def test_manager_lifecycle_health_and_lock_exclusivity(tmp_path: Path) -> None:

@@ -1,1 +1,1 @@
-"""ObjectCloud test suite."""
+"""ObjectKloud test suite."""
