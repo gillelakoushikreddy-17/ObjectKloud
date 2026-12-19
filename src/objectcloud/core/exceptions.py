@@ -35,6 +35,18 @@ class ValidationError(ObjectCloudError):
     default_code = "validation_error"
 
 
+class AuthenticationError(ObjectCloudError):
+    """Raised when authentication credentials or tokens are missing, invalid, or expired."""
+
+    default_code = "authentication_failed"
+
+
+class AuthorizationError(ObjectCloudError):
+    """Raised when an authenticated principal lacks permission or is inactive."""
+
+    default_code = "forbidden"
+
+
 class NotFoundError(ObjectCloudError):
     """Raised when a requested resource cannot be found."""
 
@@ -45,6 +57,12 @@ class ConflictError(ObjectCloudError):
     """Raised when an operation conflicts with the current resource state."""
 
     default_code = "conflict"
+
+
+class QuotaExceededError(ObjectCloudError):
+    """Raised when an allocation would exceed a user's storage quota."""
+
+    default_code = "quota_exceeded"
 
 
 class ServiceUnavailableError(ObjectCloudError):

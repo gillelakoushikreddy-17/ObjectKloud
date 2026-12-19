@@ -16,6 +16,8 @@ from objectcloud.core.config import (
     get_settings,
 )
 
+_STRONG_PROD_KEY = "e5b8d6f1c4a298701e3b5d7f9a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c"
+
 
 def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
     """Verify default Settings values when no OBJECTCLOUD_* env vars are set."""
@@ -27,6 +29,9 @@ def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
         "OBJECTCLOUD_API_V1_PREFIX",
         "OBJECTCLOUD_LOG_LEVEL",
         "OBJECTCLOUD_LOG_FORMAT",
+        "OBJECTCLOUD_SECRET_KEY",
+        "OBJECTCLOUD_ACCESS_TOKEN_EXPIRE_MINUTES",
+        "OBJECTCLOUD_DEFAULT_STORAGE_QUOTA_MB",
         "OBJECTCLOUD_EMBEDDEDDB_PATH",
         "OBJECTCLOUD_STORAGE_PATH",
     ):
@@ -40,6 +45,8 @@ def test_settings_default_values(monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.api_v1_prefix == "/api/v1"
     assert settings.log_level is LogLevel.INFO
     assert settings.log_format is LogFormat.CONSOLE
+    assert settings.access_token_expire_minutes == 60
+    assert settings.default_storage_quota_mb == 1024
     assert settings.embeddeddb_path == (PROJECT_ROOT / "data/embeddeddb").resolve()
     assert settings.storage_path == (PROJECT_ROOT / "data/segments").resolve()
 
@@ -59,6 +66,9 @@ def test_settings_loads_environment_overrides(
     monkeypatch.setenv("OBJECTCLOUD_API_V1_PREFIX", "/api/v1/")
     monkeypatch.setenv("OBJECTCLOUD_LOG_LEVEL", "debug")
     monkeypatch.setenv("OBJECTCLOUD_LOG_FORMAT", "JSON")
+    monkeypatch.setenv("OBJECTCLOUD_SECRET_KEY", _STRONG_PROD_KEY)
+    monkeypatch.setenv("OBJECTCLOUD_ACCESS_TOKEN_EXPIRE_MINUTES", "90")
+    monkeypatch.setenv("OBJECTCLOUD_DEFAULT_STORAGE_QUOTA_MB", "2048")
     monkeypatch.setenv("OBJECTCLOUD_EMBEDDEDDB_PATH", str(custom_db))
     monkeypatch.setenv("OBJECTCLOUD_STORAGE_PATH", str(custom_segments))
 
@@ -72,6 +82,9 @@ def test_settings_loads_environment_overrides(
     assert settings.api_v1_prefix == "/api/v1"
     assert settings.log_level is LogLevel.DEBUG
     assert settings.log_format is LogFormat.JSON
+    assert settings.secret_key == _STRONG_PROD_KEY
+    assert settings.access_token_expire_minutes == 90
+    assert settings.default_storage_quota_mb == 2048
     assert settings.embeddeddb_path == custom_db.resolve()
     assert settings.storage_path == custom_segments.resolve()
 
@@ -103,11 +116,37 @@ def test_blank_app_name_is_rejected() -> None:
         Settings(app_name="   ")
 
 
-def test_production_environment_disallows_debug_mode() -> None:
-    """Verify debug=True is rejected when running in production."""
-    with pytest.raises(ValidationError, match="debug mode must be disabled"):
-        Settings(app_env=AppEnvironment.PRODUCTION, debug=True)
+def test_secret_key_length_and_redaction() -> None:
+    """Verify short secret keys fail validation and valid keys are redacted in logs."""
+    with pytest.raises(ValidationError, match="at least 32 characters"):
+        Settings(secret_key="too-short")
 
-    prod_settings = Settings(app_env=AppEnvironment.PRODUCTION, debug=False)
+    settings = Settings(secret_key=_STRONG_PROD_KEY)
+    assert _STRONG_PROD_KEY not in repr(settings)
+    assert _STRONG_PROD_KEY not in str(settings)
+    assert "***REDACTED***" in repr(settings)
+
+
+def test_production_environment_constraints() -> None:
+    """Verify production rejects debug=True and insecure/placeholder secret keys."""
+    with pytest.raises(ValidationError, match="debug mode must be disabled"):
+        Settings(
+            app_env=AppEnvironment.PRODUCTION,
+            debug=True,
+            secret_key=_STRONG_PROD_KEY,
+        )
+
+    with pytest.raises(ValidationError, match="Insecure or placeholder secret_key"):
+        Settings(
+            app_env=AppEnvironment.PRODUCTION,
+            debug=False,
+            secret_key="dev-placeholder-key-that-is-longer-than-thirty-two-chars",
+        )
+
+    prod_settings = Settings(
+        app_env=AppEnvironment.PRODUCTION,
+        debug=False,
+        secret_key=_STRONG_PROD_KEY,
+    )
     assert prod_settings.app_env is AppEnvironment.PRODUCTION
     assert prod_settings.debug is False

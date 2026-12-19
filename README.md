@@ -2,7 +2,7 @@
 
 ObjectCloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
-> **Current Stage:** Milestone 02 — Custom `EmbeddedDB` Integration & Core Metadata Persistence Foundation (lifespan lock management, database readiness probe, monotonic 64-bit sequence allocator, and collision-safe string-to-`int64` index).
+> **Current Stage:** Milestone 03 — Users, Authentication & Atomic Storage Quotas (`users` tree, salted `scrypt` password hashing, stateless HS256 JWT tokens, and atomic quota accounting).
 
 ---
 
@@ -145,6 +145,9 @@ uvicorn objectcloud.main:create_app --factory --reload --port 8000
 | `GET /health/live` | Constant-time, zero-I/O liveness probe confirming the application process is responsive |
 | `GET /health/ready` | Readiness probe verifying application initialization and `EmbeddedDB` health (`is_open` and not `is_poisoned`) |
 | `GET /api/v1/system/info` | Non-sensitive service metadata under the versioned v1 API |
+| `POST /api/v1/auth/register` | Register a new user account with the configured default storage quota |
+| `POST /api/v1/auth/login` | Verify credentials and issue a signed HS256 JWT bearer token |
+| `GET /api/v1/auth/me` | Return the authenticated caller's profile and storage quota usage |
 | `GET /docs` | Interactive Swagger / OpenAPI documentation |
 
 ---

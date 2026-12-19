@@ -14,6 +14,16 @@ from objectcloud import __version__
 # Canonical project root (ObjectCloud/) used to resolve relative storage paths reliably.
 PROJECT_ROOT: Path = Path(__file__).resolve().parents[3]
 
+_INSECURE_SECRET_MARKERS: tuple[str, ...] = (
+    "dev",
+    "test",
+    "change",
+    "replace",
+    "insecure",
+    "default",
+    "secret",
+)
+
 
 class AppEnvironment(StrEnum):
     """Supported deployment environments."""
@@ -42,7 +52,12 @@ class LogFormat(StrEnum):
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables and optional .env files."""
+    """Application settings loaded from environment variables and optional .env files.
+
+    Security Note:
+        `secret_key` is strictly for server-side session token signing (HMAC-SHA256).
+        It must never be used to encrypt or decrypt client files.
+    """
 
     app_name: str = Field(
         default="ObjectCloud",
@@ -72,6 +87,23 @@ class Settings(BaseSettings):
         default=LogFormat.CONSOLE,
         description="Output format for centralized log records.",
     )
+    secret_key: str = Field(
+        default="dev-only-insecure-signing-key-minimum-32-chars",
+        repr=False,
+        description=(
+            "Server HMAC-SHA256 signing key for auth tokens (never used for file encryption)."
+        ),
+    )
+    access_token_expire_minutes: int = Field(
+        default=60,
+        gt=0,
+        description="Access token lifetime in minutes.",
+    )
+    default_storage_quota_mb: int = Field(
+        default=1024,
+        gt=0,
+        description="Default per-user storage quota in megabytes.",
+    )
     embeddeddb_path: Path = Field(
         default=Path("data/embeddeddb"),
         description="Directory path where EmbeddedDB stores its pages, WAL, and lock files.",
@@ -97,6 +129,14 @@ class Settings(BaseSettings):
         if not stripped:
             raise ValueError("Value must not be empty or whitespace.")
         return stripped
+
+    @field_validator("secret_key")
+    @classmethod
+    def validate_secret_key_length(cls, value: str) -> str:
+        """Require a minimum 32-character signing secret."""
+        if len(value.strip()) < 32:
+            raise ValueError("secret_key must be at least 32 characters long.")
+        return value
 
     @field_validator("api_v1_prefix")
     @classmethod
@@ -137,9 +177,22 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_production_constraints(self) -> Settings:
         """Enforce safe configuration invariants for production deployments."""
-        if self.app_env is AppEnvironment.PRODUCTION and self.debug:
-            raise ValueError("debug mode must be disabled when app_env is 'production'.")
+        if self.app_env is AppEnvironment.PRODUCTION:
+            if self.debug:
+                raise ValueError("debug mode must be disabled when app_env is 'production'.")
+            lowered_secret = self.secret_key.lower()
+            if any(marker in lowered_secret for marker in _INSECURE_SECRET_MARKERS):
+                raise ValueError("Insecure or placeholder secret_key cannot be used in production.")
         return self
+
+    def __repr__(self) -> str:
+        data = self.model_dump()
+        if "secret_key" in data:
+            data["secret_key"] = "***REDACTED***"
+        return f"Settings({data})"
+
+    def __str__(self) -> str:
+        return self.__repr__()
 
 
 @lru_cache(maxsize=1)

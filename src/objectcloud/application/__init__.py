@@ -4,6 +4,14 @@ Coordinates use cases and application-level services using explicit ports and
 dependency inversion without depending on HTTP transport details.
 """
 
+from objectcloud.application.auth import (
+    AuthResult,
+    AuthService,
+    PasswordHasher,
+    TokenClaims,
+    TokenService,
+    UserRepository,
+)
 from objectcloud.application.health import (
     HealthService,
     LivenessResult,
@@ -18,12 +26,18 @@ from objectcloud.application.storage import (
 )
 
 __all__ = [
+    "AuthResult",
+    "AuthService",
     "DatabaseHealthProbe",
     "HealthService",
     "IdentifierIndex",
     "LivenessResult",
+    "PasswordHasher",
     "ReadinessResult",
     "ReadinessState",
     "SequenceAllocator",
     "SystemInfoResult",
+    "TokenClaims",
+    "TokenService",
+    "UserRepository",
 ]

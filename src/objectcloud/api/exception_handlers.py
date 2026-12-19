@@ -11,10 +11,13 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from objectcloud.core.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
     ConfigurationError,
     ConflictError,
     NotFoundError,
     ObjectCloudError,
+    QuotaExceededError,
     ServiceUnavailableError,
     ValidationError,
 )
@@ -24,8 +27,11 @@ logger = get_logger(__name__)
 
 _EXCEPTION_STATUS_MAP: dict[type[ObjectCloudError], int] = {
     ValidationError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+    AuthenticationError: status.HTTP_401_UNAUTHORIZED,
+    AuthorizationError: status.HTTP_403_FORBIDDEN,
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
+    QuotaExceededError: status.HTTP_507_INSUFFICIENT_STORAGE,
     ServiceUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     ConfigurationError: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
@@ -51,11 +57,16 @@ def _build_error_response(
     code: str,
     message: str,
     details: dict[str, Any] | list[Any] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     payload = ErrorResponse(
         error=ErrorDetail(code=code, message=message, details=details),
     )
-    return JSONResponse(status_code=status_code, content=payload.model_dump(exclude_none=True))
+    return JSONResponse(
+        status_code=status_code,
+        content=payload.model_dump(exclude_none=True),
+        headers=headers,
+    )
 
 
 def _resolve_status_code(exc: ObjectCloudError) -> int:
@@ -69,6 +80,9 @@ async def objectcloud_exception_handler(request: Request, exc: Exception) -> JSO
     """Handle known ObjectCloud application/domain exceptions."""
     app_exc = cast(ObjectCloudError, exc)
     status_code = _resolve_status_code(app_exc)
+    headers = (
+        {"WWW-Authenticate": "Bearer"} if status_code == status.HTTP_401_UNAUTHORIZED else None
+    )
     logger.warning(
         "Handled ObjectCloudError (%s) on %s %s: %s",
         app_exc.code,
@@ -81,6 +95,7 @@ async def objectcloud_exception_handler(request: Request, exc: Exception) -> JSO
         code=app_exc.code,
         message=app_exc.message,
         details=app_exc.details,
+        headers=headers,
     )
 
 

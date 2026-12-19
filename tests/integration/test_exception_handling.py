@@ -8,8 +8,11 @@ from fastapi import FastAPI
 
 from objectcloud.core.config import Settings
 from objectcloud.core.exceptions import (
+    AuthenticationError,
+    AuthorizationError,
     ConflictError,
     NotFoundError,
+    QuotaExceededError,
     ServiceUnavailableError,
     ValidationError,
 )
@@ -33,6 +36,18 @@ def exception_app(test_settings: Settings) -> FastAPI:
     async def raise_validation() -> None:
         raise ValidationError("Invalid bucket name.")
 
+    @application.get("/_test/auth")
+    async def raise_auth() -> None:
+        raise AuthenticationError("Invalid credentials.")
+
+    @application.get("/_test/forbidden")
+    async def raise_forbidden() -> None:
+        raise AuthorizationError("Access denied.")
+
+    @application.get("/_test/quota")
+    async def raise_quota() -> None:
+        raise QuotaExceededError("Storage quota exceeded.")
+
     @application.get("/_test/unavailable")
     async def raise_unavailable() -> None:
         raise ServiceUnavailableError("Subsystem temporarily unavailable.")
@@ -52,6 +67,8 @@ def exception_app(test_settings: Settings) -> FastAPI:
 @pytest.mark.parametrize(
     ("path", "expected_status", "expected_code", "expected_message"),
     [
+        ("/_test/auth", 401, "authentication_failed", "Invalid credentials."),
+        ("/_test/forbidden", 403, "forbidden", "Access denied."),
         ("/_test/not-found", 404, "not_found", "Bucket 'photos' was not found."),
         ("/_test/conflict", 409, "conflict", "Bucket already exists."),
         ("/_test/validation", 422, "validation_error", "Invalid bucket name."),
@@ -61,6 +78,7 @@ def exception_app(test_settings: Settings) -> FastAPI:
             "service_unavailable",
             "Subsystem temporarily unavailable.",
         ),
+        ("/_test/quota", 507, "quota_exceeded", "Storage quota exceeded."),
     ],
 )
 async def test_objectcloud_errors_map_to_expected_http_responses(
