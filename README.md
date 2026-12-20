@@ -2,7 +2,7 @@
 
 ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
-> **Current Stage:** Milestone 03 — Users, Authentication & Atomic Storage Quotas (`users` tree, salted `scrypt` password hashing, stateless HS256 JWT tokens, and atomic quota accounting).
+> **Current Stage:** Milestone 04 — Buckets, Ownership & Namespace Management (`buckets` tree, `_owner_buckets` secondary index, S3-style DNS bucket names, ACL visibility, and safe deletion).
 
 ---
 
@@ -148,6 +148,10 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 | `POST /api/v1/auth/register` | Register a new user account with the configured default storage quota |
 | `POST /api/v1/auth/login` | Verify credentials and issue a signed HS256 JWT bearer token |
 | `GET /api/v1/auth/me` | Return the authenticated caller's profile and storage quota usage |
+| `POST /api/v1/buckets` | Create a globally unique storage bucket owned by the authenticated user |
+| `GET /api/v1/buckets` | List all storage buckets owned by the authenticated user |
+| `GET /api/v1/buckets/{name}` | Retrieve metadata for a bucket if owned by caller or `public_read` |
+| `DELETE /api/v1/buckets/{name}` | Delete an empty bucket owned by the authenticated user |
 | `GET /docs` | Interactive Swagger / OpenAPI documentation |
 
 ---

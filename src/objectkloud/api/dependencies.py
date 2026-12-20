@@ -13,6 +13,7 @@ from objectkloud.application.auth import (
     TokenService,
     UserRepository,
 )
+from objectkloud.application.buckets import BucketRepository, BucketService
 from objectkloud.application.health import HealthService, ReadinessState
 from objectkloud.application.storage import DatabaseHealthProbe, IdentifierIndex, SequenceAllocator
 from objectkloud.core.config import Settings
@@ -23,6 +24,7 @@ from objectkloud.core.exceptions import (
 )
 from objectkloud.domain.users import User
 from objectkloud.infrastructure.embeddeddb import (
+    EmbeddedDBBucketRepository,
     EmbeddedDBIdentifierIndex,
     EmbeddedDBManager,
     EmbeddedDBSequenceAllocator,
@@ -99,6 +101,26 @@ def get_user_repository(
     return EmbeddedDBUserRepository(db_manager, index=idx_adapter)
 
 
+def get_bucket_repository(
+    db_manager: Annotated[EmbeddedDBManager, Depends(get_db_manager)],
+    index: Annotated[IdentifierIndex, Depends(get_identifier_index)],
+) -> BucketRepository:
+    """Provide a BucketRepository backed by the 'buckets' EmbeddedDB tree."""
+    idx_adapter = (
+        index
+        if isinstance(index, EmbeddedDBIdentifierIndex)
+        else EmbeddedDBIdentifierIndex(db_manager)
+    )
+    return EmbeddedDBBucketRepository(db_manager, index=idx_adapter)
+
+
+def get_bucket_service(
+    bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
+) -> BucketService:
+    """Construct the application BucketService using injected repository port."""
+    return BucketService(bucket_repo=bucket_repo)
+
+
 def get_password_hasher() -> PasswordHasher:
     """Provide the salted scrypt PasswordHasher."""
     return ScryptPasswordHasher()
@@ -161,5 +183,7 @@ DatabaseManagerDep = Annotated[EmbeddedDBManager, Depends(get_db_manager)]
 SequenceAllocatorDep = Annotated[SequenceAllocator, Depends(get_sequence_allocator)]
 IdentifierIndexDep = Annotated[IdentifierIndex, Depends(get_identifier_index)]
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
+BucketRepositoryDep = Annotated[BucketRepository, Depends(get_bucket_repository)]
+BucketServiceDep = Annotated[BucketService, Depends(get_bucket_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 CurrentUserDep = Annotated[User, Depends(get_current_user)]

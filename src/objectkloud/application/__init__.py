@@ -12,6 +12,7 @@ from objectkloud.application.auth import (
     TokenService,
     UserRepository,
 )
+from objectkloud.application.buckets import BucketRepository, BucketService
 from objectkloud.application.health import (
     HealthService,
     LivenessResult,
@@ -28,6 +29,8 @@ from objectkloud.application.storage import (
 __all__ = [
     "AuthResult",
     "AuthService",
+    "BucketRepository",
+    "BucketService",
     "DatabaseHealthProbe",
     "HealthService",
     "IdentifierIndex",

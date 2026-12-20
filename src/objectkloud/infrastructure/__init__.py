@@ -1,6 +1,7 @@
 """Infrastructure and persistence adapters package."""
 
 from objectkloud.infrastructure.embeddeddb import (
+    EmbeddedDBBucketRepository,
     EmbeddedDBIdentifierIndex,
     EmbeddedDBManager,
     EmbeddedDBSequenceAllocator,
@@ -12,6 +13,7 @@ from objectkloud.infrastructure.security import (
 )
 
 __all__ = [
+    "EmbeddedDBBucketRepository",
     "EmbeddedDBIdentifierIndex",
     "EmbeddedDBManager",
     "EmbeddedDBSequenceAllocator",

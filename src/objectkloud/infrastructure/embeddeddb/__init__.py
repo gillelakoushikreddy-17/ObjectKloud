@@ -1,5 +1,11 @@
 """EmbeddedDB infrastructure adapters."""
 
+from objectkloud.infrastructure.embeddeddb.bucket_repository import (
+    BUCKET_NAMESPACE,
+    BUCKETS_TREE,
+    OWNER_BUCKETS_TREE,
+    EmbeddedDBBucketRepository,
+)
 from objectkloud.infrastructure.embeddeddb.codec import (
     MAX_INT64,
     MIN_INT64,
@@ -23,12 +29,16 @@ from objectkloud.infrastructure.embeddeddb.user_repository import (
 )
 
 __all__ = [
+    "BUCKETS_TREE",
+    "BUCKET_NAMESPACE",
     "MAX_INT64",
     "MIN_INT64",
+    "OWNER_BUCKETS_TREE",
     "SEQUENCES_TREE",
     "STRING_TO_ID_TREE",
     "USERS_TREE",
     "USER_NAMESPACE",
+    "EmbeddedDBBucketRepository",
     "EmbeddedDBIdentifierIndex",
     "EmbeddedDBManager",
     "EmbeddedDBSequenceAllocator",
