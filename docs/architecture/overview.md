@@ -1,4 +1,4 @@
-# ObjectKloud — Architecture Overview (Milestone 05)
+# ObjectKloud — Architecture Overview (Milestone 06)
 
 ## 1. Why a Modular Monolith?
 
@@ -15,9 +15,9 @@ ObjectKloud is designed as a **Modular Monolith** rather than an early set of mi
 | Layer | Package | Responsibilities | Allowed Dependencies |
 |---|---|---|---|
 | **API / Presentation** | `objectkloud.api` | FastAPI routers, URL versioning (`/api/v1`), probe endpoints (`/health/live`, `/health/ready`), Pydantic request/response schemas, DI wiring (`dependencies.py`), and HTTP exception mapping (`exception_handlers.py`). | `application`, `core`, `domain` (plus composition in `dependencies.py`) |
-| **Application / Service** | `objectkloud.application` | Use-case orchestration (`HealthService`, `ReadinessState`), and explicit `Protocol` ports (`DatabaseHealthProbe`, `SequenceAllocator`, `IdentifierIndex`). | `domain`, `core` |
-| **Domain** | `objectkloud.domain` | Pure business entities, value objects, domain invariants, and domain rules with zero web or storage framework imports. | Python stdlib |
-| **Infrastructure** | `objectkloud.infrastructure` | Concrete `EmbeddedDB` lifecycle manager (`EmbeddedDBManager`), JSON/64-bit key codec, `EmbeddedDBSequenceAllocator`, and `EmbeddedDBIdentifierIndex`. | `application`, `domain`, `core`, `embeddeddb` |
+| **Application / Service** | `objectkloud.application` | Use-case orchestration (`AuthService`, `BucketService`, `ObjectService`, `MultipartService`, `CompactionService`, `HealthService`) and explicit `Protocol` ports (`UserRepository`, `BucketRepository`, `ObjectRepository`, `MultipartRepository`, `SegmentStorage`, `DatabaseHealthProbe`, `SequenceAllocator`, `IdentifierIndex`). | `domain`, `core` |
+| **Domain** | `objectkloud.domain` | Pure business entities, value objects, and domain invariants (`User`, `Bucket`, `ObjectMetadata`, `ObjectExtent`, `MultipartUpload`, `MultipartPart`) with zero web or storage framework imports. | Python stdlib |
+| **Infrastructure** | `objectkloud.infrastructure` | Concrete `EmbeddedDB` lifecycle & repositories (`EmbeddedDBManager`, user/bucket/object/multipart repositories, `_sequences`, `_string_to_id`), security (`ScryptPasswordHasher`, `JWTTokenService`), and `LocalSegmentStorage`. | `application`, `domain`, `core`, `embeddeddb` |
 | **Core** | `objectkloud.core` | Environment configuration (`Settings`), centralized logging (`configure_logging`), and framework-agnostic exception hierarchy (`ObjectKloudError`). | Python stdlib, `pydantic-settings` |
 | **Modules** | `objectkloud.modules` | Bounded-context vertical slices (future `identity`, `buckets`, `objects`) organizing module-specific API, application, and domain slices cleanly. | Explicit public module interfaces |
 
@@ -67,4 +67,8 @@ ObjectKloud uses your custom local **`embeddeddb`** engine rather than a predefi
 Because `EmbeddedDB` strictly requires signed 64-bit integer keys (`[-2^63, 2^63 - 1]`) and `bytes` values:
 - `EmbeddedDBSequenceAllocator` stores monotonic counters per sequence name in the `_sequences` tree inside atomic transactions.
 - `EmbeddedDBIdentifierIndex` maps `(namespace, key)` strings to unique `int64` IDs in `_string_to_id` using collision-safe JSON buckets keyed by 64-bit BLAKE2b digests (`read_bucket`/`write_bucket`), preventing hash-truncation collisions.
-- Milestones 03 (`users` tree, `ScryptPasswordHasher`, `JWTTokenService`), 04 (`buckets` tree, `_owner_buckets`), and 05 (`objects` tree, `_bucket_objects`, `LocalSegmentStorage`, streaming upload/download & `206` Range support) are built cleanly on top of these ports and adapters, leaving Milestones 06+ for multipart uploads, segment compaction, client-side encryption, and S3/Web UI.
+- **Milestones 03–06 Storage & Control/Data Plane Split:**
+  - `users` tree + salted `scrypt` / `HS256` JWT authentication and atomic storage quota enforcement.
+  - `buckets` tree + `_owner_buckets` secondary index enforcing DNS-safe names and non-empty delete protection.
+  - `objects` tree + `_bucket_objects` secondary index pointing into `LocalSegmentStorage` (`segment-XXXXXX.dat`) managed via an in-memory $O(1)$ writable min-heap pool (`_writable_heap` + `_writable_set`) loaded once on first write.
+  - `multipart_uploads` tree + `_bucket_uploads` secondary index supporting resumable S3-style multipart uploads, zero-copy multi-extent assembly (`ObjectExtent`), composite ETags (`<sha256>-<part_count>`), cross-part `206` Range downloads, and crash-safe online segment compaction (`CompactionService`), leaving Milestones 07+ for client-side `AES-256-GCM` encryption, Python SDK, and Web UI/benchmarks.

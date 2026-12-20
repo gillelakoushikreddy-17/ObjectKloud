@@ -8,14 +8,14 @@ ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with
 
 ## Architecture Overview
 
-ObjectKloud uses a **Modular Monolith** architecture with strict inward dependency direction across five core layers:
+ObjectKloud uses a **Modular Monolith** architecture with strict inward dependency direction across its core layers:
 
-1. **API / Presentation Layer (`src/objectkloud/api/`)**: FastAPI routers, versioned `/api/v1` endpoints, probe endpoints (`/health/live`, `/health/ready`), Pydantic request/response schemas, dependency injection providers, and exception-to-HTTP translation.
-2. **Application / Service Layer (`src/objectkloud/application/`)**: Framework-agnostic use cases (`HealthService`, `ReadinessState`) and explicit `Protocol` ports (`DatabaseHealthProbe`, `SequenceAllocator`, `IdentifierIndex`).
-3. **Domain Layer (`src/objectkloud/domain/`)**: Pure business entities, value objects, and domain invariants (expanded in upcoming milestones without framework coupling).
-4. **Infrastructure / Persistence Layer (`src/objectkloud/infrastructure/`)**: Concrete `EmbeddedDB` adapters (`EmbeddedDBManager`, `EmbeddedDBSequenceAllocator`, `EmbeddedDBIdentifierIndex`, and JSON/64-bit key codec).
+1. **API / Presentation Layer (`src/objectkloud/api/`)**: FastAPI routers, versioned `/api/v1` endpoints (`auth`, `buckets`, `objects`, `multipart`, `storage`, `system`), probe endpoints (`/health/live`, `/health/ready`), Pydantic request/response schemas, dependency injection providers, and exception-to-HTTP translation.
+2. **Application / Service Layer (`src/objectkloud/application/`)**: Framework-agnostic use cases (`AuthService`, `BucketService`, `ObjectService`, `MultipartService`, `CompactionService`, `HealthService`) and explicit `Protocol` ports (`UserRepository`, `BucketRepository`, `ObjectRepository`, `MultipartRepository`, `SegmentStorage`, `DatabaseHealthProbe`, `SequenceAllocator`, `IdentifierIndex`).
+3. **Domain Layer (`src/objectkloud/domain/`)**: Pure business entities, value objects, and domain invariants (`User`, `Bucket`, `ObjectMetadata`, `ObjectExtent`, `MultipartUpload`, `MultipartPart`, `parse_byte_range`, `compute_multipart_etag`) with zero framework coupling.
+4. **Infrastructure / Persistence Layer (`src/objectkloud/infrastructure/`)**: Concrete `EmbeddedDB` repositories and lifecycle manager (`EmbeddedDBManager`, users/buckets/objects/multipart repositories, `_sequences`, `_string_to_id`), security adapters (`ScryptPasswordHasher`, `JWTTokenService`), and `LocalSegmentStorage` (append-only rotating segments with an $O(1)$ writable min-heap pool).
 5. **Core Configuration & Shared Components (`src/objectkloud/core/`)**: Environment-based `Settings`, centralized `logging`, and framework-agnostic `ObjectKloudError` hierarchy.
-6. **Bounded-Context Modules (`src/objectkloud/modules/`)**: Cohesive vertical feature slices added as domain capabilities are introduced.
+6. **Bounded-Context Modules (`src/objectkloud/modules/`)**: Reserved namespace for cohesive vertical feature slices.
 
 See [docs/architecture/overview.md](docs/architecture/overview.md), [docs/decisions/0001-modular-monolith.md](docs/decisions/0001-modular-monolith.md), and [docs/decisions/0002-embeddeddb-id-mapping.md](docs/decisions/0002-embeddeddb-id-mapping.md) for detailed design rationale.
 
@@ -42,26 +42,51 @@ ObjectKloud/
 │       │       ├── router.py
 │       │       └── endpoints/
 │       │           ├── __init__.py
+│       │           ├── auth.py
+│       │           ├── buckets.py
+│       │           ├── multipart.py
+│       │           ├── objects.py
+│       │           ├── storage.py
 │       │           └── system.py
 │       ├── core/
 │       │   ├── __init__.py
 │       │   ├── config.py
-│       │   ├── logging.py
-│       │   └── exceptions.py
+│       │   ├── exceptions.py
+│       │   └── logging.py
 │       ├── domain/
-│       │   └── __init__.py
+│       │   ├── __init__.py
+│       │   ├── buckets.py
+│       │   ├── multipart.py
+│       │   ├── objects.py
+│       │   └── users.py
 │       ├── application/
 │       │   ├── __init__.py
+│       │   ├── auth.py
+│       │   ├── buckets.py
+│       │   ├── compaction.py
 │       │   ├── health.py
+│       │   ├── multipart.py
+│       │   ├── objects.py
 │       │   └── storage.py
 │       ├── infrastructure/
 │       │   ├── __init__.py
-│       │   └── embeddeddb/
+│       │   ├── embeddeddb/
+│       │   │   ├── __init__.py
+│       │   │   ├── bucket_repository.py
+│       │   │   ├── codec.py
+│       │   │   ├── index.py
+│       │   │   ├── manager.py
+│       │   │   ├── multipart_repository.py
+│       │   │   ├── object_repository.py
+│       │   │   ├── sequences.py
+│       │   │   └── user_repository.py
+│       │   ├── security/
+│       │   │   ├── __init__.py
+│       │   │   ├── passwords.py
+│       │   │   └── tokens.py
+│       │   └── storage/
 │       │       ├── __init__.py
-│       │       ├── codec.py
-│       │       ├── index.py
-│       │       ├── manager.py
-│       │       └── sequences.py
+│       │       └── segments.py
 │       └── modules/
 │           └── __init__.py
 ├── tests/
@@ -69,18 +94,31 @@ ObjectKloud/
 │   ├── conftest.py
 │   ├── unit/
 │   │   ├── __init__.py
+│   │   ├── test_bucket_domain.py
 │   │   ├── test_codec.py
+│   │   ├── test_compaction_math.py
 │   │   ├── test_config.py
 │   │   ├── test_health_service.py
-│   │   └── test_logging.py
+│   │   ├── test_logging.py
+│   │   ├── test_multipart_domain.py
+│   │   ├── test_object_domain.py
+│   │   ├── test_security.py
+│   │   └── test_user_domain.py
 │   └── integration/
 │       ├── __init__.py
 │       ├── test_app_init.py
+│       ├── test_auth_endpoints.py
+│       ├── test_bucket_endpoints.py
+│       ├── test_bucket_repository.py
 │       ├── test_embeddeddb_manager.py
 │       ├── test_exception_handling.py
 │       ├── test_health_endpoints.py
+│       ├── test_multipart_and_compaction.py
+│       ├── test_object_endpoints.py
 │       ├── test_routing.py
-│       └── test_sequences_and_index.py
+│       ├── test_segment_storage.py
+│       ├── test_sequences_and_index.py
+│       └── test_user_repository.py
 ├── docs/
 │   ├── architecture/
 │   │   └── overview.md
