@@ -20,6 +20,14 @@ from objectkloud.application.health import (
     ReadinessState,
     SystemInfoResult,
 )
+from objectkloud.application.objects import (
+    DownloadStream,
+    ObjectRepository,
+    ObjectService,
+    SegmentStorage,
+    SegmentWriteReceipt,
+    SegmentWriteSession,
+)
 from objectkloud.application.storage import (
     DatabaseHealthProbe,
     IdentifierIndex,
@@ -32,12 +40,18 @@ __all__ = [
     "BucketRepository",
     "BucketService",
     "DatabaseHealthProbe",
+    "DownloadStream",
     "HealthService",
     "IdentifierIndex",
     "LivenessResult",
+    "ObjectRepository",
+    "ObjectService",
     "PasswordHasher",
     "ReadinessResult",
     "ReadinessState",
+    "SegmentStorage",
+    "SegmentWriteReceipt",
+    "SegmentWriteSession",
     "SequenceAllocator",
     "SystemInfoResult",
     "TokenClaims",

@@ -2,7 +2,7 @@
 
 ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
-> **Current Stage:** Milestone 04 — Buckets, Ownership & Namespace Management (`buckets` tree, `_owner_buckets` secondary index, S3-style DNS bucket names, ACL visibility, and safe deletion).
+> **Current Stage:** Milestone 05 — Segment Storage, `objects` Tree & Streaming Uploads/Downloads (chunked segment I/O, streaming SHA-256, HTTP `206` Range requests, atomic quota/bucket accounting, and prefix listing).
 
 ---
 
@@ -152,6 +152,11 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 | `GET /api/v1/buckets` | List all storage buckets owned by the authenticated user |
 | `GET /api/v1/buckets/{name}` | Retrieve metadata for a bucket if owned by caller or `public_read` |
 | `DELETE /api/v1/buckets/{name}` | Delete an empty bucket owned by the authenticated user |
+| `PUT /api/v1/buckets/{name}/objects/{key}` | Stream an object payload into disk segments and commit metadata atomically |
+| `GET /api/v1/buckets/{name}/objects` | List objects in a bucket with optional `prefix` and pagination |
+| `HEAD /api/v1/buckets/{name}/objects/{key}` | Fetch object metadata headers (`Content-Length`, `ETag`, `Accept-Ranges`) |
+| `GET /api/v1/buckets/{name}/objects/{key}` | Stream full (`200`) or partial `Range` (`206`) object downloads |
+| `DELETE /api/v1/buckets/{name}/objects/{key}` | Delete an object and release bucket stats & user storage quota |
 | `GET /docs` | Interactive Swagger / OpenAPI documentation |
 
 ---

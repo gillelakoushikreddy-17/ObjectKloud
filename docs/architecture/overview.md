@@ -1,4 +1,4 @@
-# ObjectKloud — Architecture Overview (Milestone 04)
+# ObjectKloud — Architecture Overview (Milestone 05)
 
 ## 1. Why a Modular Monolith?
 
@@ -67,4 +67,4 @@ ObjectKloud uses your custom local **`embeddeddb`** engine rather than a predefi
 Because `EmbeddedDB` strictly requires signed 64-bit integer keys (`[-2^63, 2^63 - 1]`) and `bytes` values:
 - `EmbeddedDBSequenceAllocator` stores monotonic counters per sequence name in the `_sequences` tree inside atomic transactions.
 - `EmbeddedDBIdentifierIndex` maps `(namespace, key)` strings to unique `int64` IDs in `_string_to_id` using collision-safe JSON buckets keyed by 64-bit BLAKE2b digests (`read_bucket`/`write_bucket`), preventing hash-truncation collisions.
-- Upcoming milestones (`objects` and ciphertext segment streaming) will build on top of Milestones 03 (`users` tree, `EmbeddedDBUserRepository`, `ScryptPasswordHasher`, `JWTTokenService`) and 04 (`buckets` tree, `_owner_buckets` secondary index, `EmbeddedDBBucketRepository`, `BucketService`).
+- Milestones 03 (`users` tree, `ScryptPasswordHasher`, `JWTTokenService`), 04 (`buckets` tree, `_owner_buckets`), and 05 (`objects` tree, `_bucket_objects`, `LocalSegmentStorage`, streaming upload/download & `206` Range support) are built cleanly on top of these ports and adapters, leaving Milestones 06+ for multipart uploads, segment compaction, client-side encryption, and S3/Web UI.

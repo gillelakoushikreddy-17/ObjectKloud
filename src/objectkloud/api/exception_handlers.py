@@ -15,8 +15,10 @@ from objectkloud.core.exceptions import (
     AuthorizationError,
     ConfigurationError,
     ConflictError,
+    InvalidRangeError,
     NotFoundError,
     ObjectKloudError,
+    PayloadTooLargeError,
     QuotaExceededError,
     ServiceUnavailableError,
     ValidationError,
@@ -31,6 +33,8 @@ _EXCEPTION_STATUS_MAP: dict[type[ObjectKloudError], int] = {
     AuthorizationError: status.HTTP_403_FORBIDDEN,
     NotFoundError: status.HTTP_404_NOT_FOUND,
     ConflictError: status.HTTP_409_CONFLICT,
+    PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
+    InvalidRangeError: status.HTTP_416_RANGE_NOT_SATISFIABLE,
     QuotaExceededError: status.HTTP_507_INSUFFICIENT_STORAGE,
     ServiceUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     ConfigurationError: status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -80,9 +84,15 @@ async def objectkloud_exception_handler(request: Request, exc: Exception) -> JSO
     """Handle known ObjectKloud application/domain exceptions."""
     app_exc = cast(ObjectKloudError, exc)
     status_code = _resolve_status_code(app_exc)
-    headers = (
-        {"WWW-Authenticate": "Bearer"} if status_code == status.HTTP_401_UNAUTHORIZED else None
-    )
+    headers: dict[str, str] | None = None
+    if status_code == status.HTTP_401_UNAUTHORIZED:
+        headers = {"WWW-Authenticate": "Bearer"}
+    elif (
+        status_code == status.HTTP_416_RANGE_NOT_SATISFIABLE
+        and app_exc.details is not None
+        and "total_bytes" in app_exc.details
+    ):
+        headers = {"Content-Range": f"bytes */{app_exc.details['total_bytes']}"}
     logger.warning(
         "Handled ObjectKloudError (%s) on %s %s: %s",
         app_exc.code,

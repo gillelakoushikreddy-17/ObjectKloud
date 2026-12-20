@@ -59,6 +59,18 @@ class ConflictError(ObjectKloudError):
     default_code = "conflict"
 
 
+class PayloadTooLargeError(ObjectKloudError):
+    """Raised when an upload exceeds the configured maximum object size."""
+
+    default_code = "payload_too_large"
+
+
+class InvalidRangeError(ObjectKloudError):
+    """Raised when an HTTP Range header is malformed or out of bounds."""
+
+    default_code = "invalid_range"
+
+
 class QuotaExceededError(ObjectKloudError):
     """Raised when an allocation would exceed a user's storage quota."""
 

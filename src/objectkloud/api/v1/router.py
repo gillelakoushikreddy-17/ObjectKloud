@@ -6,9 +6,11 @@ from fastapi import APIRouter
 
 from objectkloud.api.v1.endpoints.auth import router as auth_router
 from objectkloud.api.v1.endpoints.buckets import router as buckets_router
+from objectkloud.api.v1.endpoints.objects import router as objects_router
 from objectkloud.api.v1.endpoints.system import router as system_router
 
 api_v1_router = APIRouter()
 api_v1_router.include_router(auth_router)
 api_v1_router.include_router(buckets_router)
+api_v1_router.include_router(objects_router)
 api_v1_router.include_router(system_router)

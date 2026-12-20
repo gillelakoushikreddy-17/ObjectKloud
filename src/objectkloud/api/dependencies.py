@@ -15,6 +15,7 @@ from objectkloud.application.auth import (
 )
 from objectkloud.application.buckets import BucketRepository, BucketService
 from objectkloud.application.health import HealthService, ReadinessState
+from objectkloud.application.objects import ObjectRepository, ObjectService, SegmentStorage
 from objectkloud.application.storage import DatabaseHealthProbe, IdentifierIndex, SequenceAllocator
 from objectkloud.core.config import Settings
 from objectkloud.core.exceptions import (
@@ -27,10 +28,12 @@ from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBBucketRepository,
     EmbeddedDBIdentifierIndex,
     EmbeddedDBManager,
+    EmbeddedDBObjectRepository,
     EmbeddedDBSequenceAllocator,
     EmbeddedDBUserRepository,
 )
 from objectkloud.infrastructure.security import JWTTokenService, ScryptPasswordHasher
+from objectkloud.infrastructure.storage import LocalSegmentStorage
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 _BYTES_PER_MB = 1024 * 1024
@@ -58,6 +61,14 @@ def get_db_manager(request: Request) -> EmbeddedDBManager:
     if not isinstance(manager, EmbeddedDBManager):
         raise ServiceUnavailableError("Database manager has not been initialized.")
     return manager
+
+
+def get_segment_storage(request: Request) -> SegmentStorage:
+    """Resolve the application LocalSegmentStorage from FastAPI app state."""
+    storage = getattr(request.app.state, "segment_storage", None)
+    if not isinstance(storage, LocalSegmentStorage):
+        raise ServiceUnavailableError("Segment storage has not been initialized.")
+    return storage
 
 
 def get_database_health_probe(request: Request) -> DatabaseHealthProbe | None:
@@ -114,11 +125,57 @@ def get_bucket_repository(
     return EmbeddedDBBucketRepository(db_manager, index=idx_adapter)
 
 
+def get_object_repository(
+    db_manager: Annotated[EmbeddedDBManager, Depends(get_db_manager)],
+    index: Annotated[IdentifierIndex, Depends(get_identifier_index)],
+    user_repo: Annotated[UserRepository, Depends(get_user_repository)],
+    bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
+) -> ObjectRepository:
+    """Provide an ObjectRepository backed by EmbeddedDB and accounting repositories."""
+    idx_adapter = (
+        index
+        if isinstance(index, EmbeddedDBIdentifierIndex)
+        else EmbeddedDBIdentifierIndex(db_manager)
+    )
+    user_adapter = (
+        user_repo
+        if isinstance(user_repo, EmbeddedDBUserRepository)
+        else EmbeddedDBUserRepository(db_manager, index=idx_adapter)
+    )
+    bucket_adapter = (
+        bucket_repo
+        if isinstance(bucket_repo, EmbeddedDBBucketRepository)
+        else EmbeddedDBBucketRepository(db_manager, index=idx_adapter)
+    )
+    return EmbeddedDBObjectRepository(
+        db_manager,
+        user_repo=user_adapter,
+        bucket_repo=bucket_adapter,
+        index=idx_adapter,
+    )
+
+
 def get_bucket_service(
     bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
 ) -> BucketService:
     """Construct the application BucketService using injected repository port."""
     return BucketService(bucket_repo=bucket_repo)
+
+
+def get_object_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
+    object_repo: Annotated[ObjectRepository, Depends(get_object_repository)],
+    segment_storage: Annotated[SegmentStorage, Depends(get_segment_storage)],
+) -> ObjectService:
+    """Construct the application ObjectService using injected storage and metadata ports."""
+    return ObjectService(
+        bucket_repo=bucket_repo,
+        object_repo=object_repo,
+        segment_storage=segment_storage,
+        max_upload_size_bytes=settings.max_upload_size_mb * _BYTES_PER_MB,
+        stream_chunk_size_bytes=settings.stream_chunk_size_bytes,
+    )
 
 
 def get_password_hasher() -> PasswordHasher:
@@ -180,10 +237,13 @@ def get_health_service(
 SettingsDep = Annotated[Settings, Depends(get_app_settings)]
 HealthServiceDep = Annotated[HealthService, Depends(get_health_service)]
 DatabaseManagerDep = Annotated[EmbeddedDBManager, Depends(get_db_manager)]
+SegmentStorageDep = Annotated[SegmentStorage, Depends(get_segment_storage)]
 SequenceAllocatorDep = Annotated[SequenceAllocator, Depends(get_sequence_allocator)]
 IdentifierIndexDep = Annotated[IdentifierIndex, Depends(get_identifier_index)]
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 BucketRepositoryDep = Annotated[BucketRepository, Depends(get_bucket_repository)]
+ObjectRepositoryDep = Annotated[ObjectRepository, Depends(get_object_repository)]
 BucketServiceDep = Annotated[BucketService, Depends(get_bucket_service)]
+ObjectServiceDep = Annotated[ObjectService, Depends(get_object_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 CurrentUserDep = Annotated[User, Depends(get_current_user)]

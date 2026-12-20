@@ -13,8 +13,10 @@ from objectkloud.application.health import ReadinessState
 from objectkloud.core.config import Settings, get_settings
 from objectkloud.core.logging import configure_logging, get_logger
 from objectkloud.infrastructure.embeddeddb import EmbeddedDBManager
+from objectkloud.infrastructure.storage import LocalSegmentStorage
 
 logger = get_logger(__name__)
+_BYTES_PER_MB = 1024 * 1024
 
 
 def _build_lifespan(
@@ -56,6 +58,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     readiness = ReadinessState(initialized=False)
     db_manager = EmbeddedDBManager(resolved_settings.embeddeddb_path)
+    segment_storage = LocalSegmentStorage(
+        resolved_settings.storage_path,
+        max_segment_size_bytes=resolved_settings.segment_max_size_mb * _BYTES_PER_MB,
+    )
 
     application = FastAPI(
         title=f"{resolved_settings.app_name} API",
@@ -68,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.state.settings = resolved_settings
     application.state.readiness = readiness
     application.state.db_manager = db_manager
+    application.state.segment_storage = segment_storage
 
     register_exception_handlers(application)
     register_routers(application, resolved_settings)

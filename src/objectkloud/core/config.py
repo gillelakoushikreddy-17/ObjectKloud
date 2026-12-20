@@ -112,6 +112,21 @@ class Settings(BaseSettings):
         default=Path("data/segments"),
         description="Directory path reserved for raw ciphertext segment storage.",
     )
+    max_upload_size_mb: int = Field(
+        default=100,
+        gt=0,
+        description="Maximum permitted size in megabytes for a single object upload.",
+    )
+    segment_max_size_mb: int = Field(
+        default=256,
+        gt=0,
+        description="Target maximum size in megabytes before rotating to a new segment file.",
+    )
+    stream_chunk_size_bytes: int = Field(
+        default=65536,
+        gt=0,
+        description="Chunk size in bytes used when streaming uploads and downloads.",
+    )
 
     model_config = SettingsConfigDict(
         env_prefix="OBJECTKLOUD_",
