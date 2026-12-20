@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import heapq
 import hmac
 import os
 import re
@@ -11,7 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import BinaryIO
 
-from objectkloud.application.objects import SegmentWriteReceipt
+from objectkloud.application.objects import SegmentInfo, SegmentWriteReceipt
 from objectkloud.core.exceptions import ObjectKloudError
 
 _SEGMENT_FILE_RE = re.compile(r"^segment-(\d{6,})\.dat$")
@@ -40,6 +41,16 @@ class _LocalSegmentWriteSession:
         self._hasher = hashlib.sha256()
         self._closed = False
 
+    @property
+    def segment_id(self) -> int:
+        """Return the segment ID backing this active write session."""
+        return self._segment_id
+
+    @property
+    def current_offset(self) -> int:
+        """Return the byte offset at which the next appended byte will be written."""
+        return self._start_offset + self._bytes_written
+
     def write_chunk(self, chunk: bytes) -> None:
         """Append chunk bytes sequentially to disk and update streaming SHA-256."""
         if self._closed:
@@ -66,7 +77,7 @@ class _LocalSegmentWriteSession:
         finally:
             self._closed = True
             self._file.close()
-            self._storage._release_segment(self._segment_id)
+            self._storage.release_segment(self._segment_id)
 
     def abort(self) -> None:
         """Truncate partial bytes written during this failed session and release lock."""
@@ -79,7 +90,7 @@ class _LocalSegmentWriteSession:
         finally:
             self._closed = True
             self._file.close()
-            self._storage._release_segment(self._segment_id)
+            self._storage.release_segment(self._segment_id)
 
 
 class LocalSegmentStorage:
@@ -92,6 +103,10 @@ class LocalSegmentStorage:
         self._max_segment_size_bytes = max_segment_size_bytes
         self._pool_lock = threading.Lock()
         self._busy_segments: set[int] = set()
+        self._pool_initialized = False
+        self._writable_heap: list[int] = []
+        self._writable_set: set[int] = set()
+        self._highest_segment_id = 0
 
     @property
     def storage_path(self) -> Path:
@@ -102,9 +117,65 @@ class LocalSegmentStorage:
         """Return the file path for segment_id."""
         return self._storage_path / _segment_filename(segment_id)
 
-    def _release_segment(self, segment_id: int) -> None:
+    def _ensure_pool_loaded(self) -> None:
+        """Scan disk segments once to populate the in-memory writable segment pool."""
+        if self._pool_initialized:
+            return
+        existing_ids = self._discover_segment_ids()
+        self._highest_segment_id = max(existing_ids, default=0)
+        for seg_id in existing_ids:
+            if seg_id in self._busy_segments:
+                continue
+            self._return_if_writable_locked(seg_id)
+        self._pool_initialized = True
+
+    def _return_if_writable_locked(self, segment_id: int) -> None:
+        if segment_id in self._writable_set:
+            return
+        path = self.segment_path(segment_id)
+        if path.is_file() and path.stat().st_size < self._max_segment_size_bytes:
+            heapq.heappush(self._writable_heap, segment_id)
+            self._writable_set.add(segment_id)
+
+    def release_segment(self, segment_id: int) -> None:
+        """Release an exclusive segment reservation and keep it in pool if still writable."""
         with self._pool_lock:
             self._busy_segments.discard(segment_id)
+            if self._pool_initialized:
+                self._return_if_writable_locked(segment_id)
+
+    def list_segments(self) -> list[SegmentInfo]:
+        """List all segment files on disk with size and current busy status."""
+        with self._pool_lock:
+            ids = self._discover_segment_ids()
+            return [
+                SegmentInfo(
+                    segment_id=seg_id,
+                    size_bytes=self.segment_path(seg_id).stat().st_size,
+                    is_busy=seg_id in self._busy_segments,
+                )
+                for seg_id in ids
+            ]
+
+    def try_acquire_segment_exclusive(self, segment_id: int) -> bool:
+        """Exclusively reserve an idle segment file for compaction or retirement."""
+        with self._pool_lock:
+            if segment_id in self._busy_segments or not self.segment_path(segment_id).is_file():
+                return False
+            self._busy_segments.add(segment_id)
+            return True
+
+    def delete_segment(self, segment_id: int) -> int:
+        """Delete a segment file from disk and return reclaimed bytes."""
+        with self._pool_lock:
+            path = self.segment_path(segment_id)
+            reclaimed = 0
+            if path.is_file():
+                reclaimed = path.stat().st_size
+                path.unlink()
+            self._busy_segments.discard(segment_id)
+            self._writable_set.discard(segment_id)
+            return reclaimed
 
     def _discover_segment_ids(self) -> list[int]:
         if not self._storage_path.exists():
@@ -118,22 +189,30 @@ class LocalSegmentStorage:
                 ids.append(int(match.group(1)))
         return sorted(ids)
 
-    def begin_write(self) -> _LocalSegmentWriteSession:
-        """Pick an idle segment under max size (or create a new one) and open write handle."""
+    def begin_write(self, *, force_new: bool = False) -> _LocalSegmentWriteSession:
+        """Pick an idle segment under max size in O(1) (or allocate next ID)."""
         self._storage_path.mkdir(parents=True, exist_ok=True)
         with self._pool_lock:
-            existing_ids = self._discover_segment_ids()
+            self._ensure_pool_loaded()
             chosen_id: int | None = None
-            for seg_id in existing_ids:
-                if seg_id in self._busy_segments:
-                    continue
-                if self.segment_path(seg_id).stat().st_size < self._max_segment_size_bytes:
-                    chosen_id = seg_id
-                    break
+            if not force_new:
+                while self._writable_heap:
+                    candidate = heapq.heappop(self._writable_heap)
+                    self._writable_set.discard(candidate)
+                    if candidate in self._busy_segments:
+                        continue
+                    path = self.segment_path(candidate)
+                    if path.is_file() and path.stat().st_size < self._max_segment_size_bytes:
+                        chosen_id = candidate
+                        break
 
             if chosen_id is None:
-                highest = max(set(existing_ids) | self._busy_segments, default=0)
-                chosen_id = highest + 1
+                self._highest_segment_id = max(
+                    self._highest_segment_id,
+                    max(self._busy_segments, default=0),
+                )
+                self._highest_segment_id += 1
+                chosen_id = self._highest_segment_id
 
             self._busy_segments.add(chosen_id)
 
@@ -151,7 +230,7 @@ class LocalSegmentStorage:
                 start_offset=start_offset,
             )
         except Exception:
-            self._release_segment(chosen_id)
+            self.release_segment(chosen_id)
             raise
 
     def iter_range(

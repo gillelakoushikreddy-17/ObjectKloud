@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 from typing import Any
 
 from objectkloud.application.objects import SegmentWriteReceipt
 from objectkloud.core.exceptions import AuthorizationError, NotFoundError, ObjectKloudError
-from objectkloud.domain.objects import ObjectMetadata
+from objectkloud.domain.objects import ObjectExtent, ObjectMetadata
 from objectkloud.infrastructure.embeddeddb.bucket_repository import EmbeddedDBBucketRepository
 from objectkloud.infrastructure.embeddeddb.codec import decode_json, encode_json
 from objectkloud.infrastructure.embeddeddb.index import EmbeddedDBIdentifierIndex
@@ -35,6 +36,14 @@ def _serialize_object(obj: ObjectMetadata) -> bytes:
             "created_at": obj.created_at.isoformat(),
             "updated_at": obj.updated_at.isoformat(),
             "encryption": obj.encryption,
+            "parts": [
+                {
+                    "segment_id": part.segment_id,
+                    "offset": part.offset,
+                    "length": part.length,
+                }
+                for part in obj.parts
+            ],
         }
     )
 
@@ -42,6 +51,16 @@ def _serialize_object(obj: ObjectMetadata) -> bytes:
 def _deserialize_object(raw: bytes) -> ObjectMetadata:
     data: dict[str, Any] = decode_json(raw)
     encryption = data.get("encryption")
+    raw_parts = data.get("parts") or []
+    parts = tuple(
+        ObjectExtent(
+            segment_id=int(part["segment_id"]),
+            offset=int(part["offset"]),
+            length=int(part["length"]),
+        )
+        for part in raw_parts
+        if isinstance(part, dict)
+    )
     return ObjectMetadata(
         id=int(data["id"]),
         bucket_id=int(data["bucket_id"]),
@@ -56,6 +75,7 @@ def _deserialize_object(raw: bytes) -> ObjectMetadata:
         created_at=datetime.fromisoformat(str(data["created_at"])),
         updated_at=datetime.fromisoformat(str(data["updated_at"])),
         encryption=dict(encryption) if isinstance(encryption, dict) else None,
+        parts=parts,
     )
 
 
@@ -145,6 +165,19 @@ class EmbeddedDBObjectRepository:
         total = len(items)
         return items[offset : offset + limit], total
 
+    def list_all(self) -> list[ObjectMetadata]:
+        """Return all live ObjectMetadata records across all buckets."""
+        max_object_id = self._index.max_id(OBJECT_NAMESPACE)
+        if max_object_id <= 0 or not self._db_manager.has_tree(self._tree_name):
+            return []
+        tree = self._db_manager.db.open_tree(self._tree_name)
+        items: list[ObjectMetadata] = []
+        for object_id in range(1, max_object_id + 1):
+            raw = tree.get(object_id)
+            if raw is not None:
+                items.append(_deserialize_object(raw))
+        return items
+
     def save_object_with_accounting(
         self,
         *,
@@ -155,6 +188,7 @@ class EmbeddedDBObjectRepository:
         receipt: SegmentWriteReceipt,
         timestamp: datetime,
         encryption: dict[str, str] | None = None,
+        parts: tuple[ObjectExtent, ...] = (),
     ) -> ObjectMetadata:
         """Atomically persist object metadata, update bucket stats, and reserve user quota."""
         with self._db_manager.transaction():
@@ -200,6 +234,7 @@ class EmbeddedDBObjectRepository:
                 created_at=created_at,
                 updated_at=timestamp,
                 encryption=encryption,
+                parts=parts,
             )
             objects_tree = self._db_manager.get_or_create_tree(self._tree_name)
             objects_tree.put(metadata.id, _serialize_object(metadata))
@@ -211,6 +246,45 @@ class EmbeddedDBObjectRepository:
                     self._write_bucket_object_ids(bucket_id, bucket_ids)
 
             return metadata
+
+    def update_extents_if_unchanged(
+        self,
+        *,
+        updates: dict[int, tuple[tuple[ObjectExtent, ...], tuple[ObjectExtent, ...]]],
+    ) -> int:
+        """Atomically update physical extents for objects still matching expected old extents."""
+        if not updates:
+            return 0
+        with self._db_manager.transaction():
+            if not self._db_manager.has_tree(self._tree_name):
+                return 0
+            objects_tree = self._db_manager.db.open_tree(self._tree_name)
+            updated_count = 0
+            for object_id, (expected_old, new_extents) in updates.items():
+                raw = objects_tree.get(object_id)
+                if raw is None or not new_extents:
+                    continue
+                current = _deserialize_object(raw)
+                if current.extents() != expected_old:
+                    continue
+                first = new_extents[0]
+                if current.parts:
+                    rebound = replace(
+                        current,
+                        segment_id=first.segment_id,
+                        offset=first.offset,
+                        parts=new_extents,
+                    )
+                else:
+                    rebound = replace(
+                        current,
+                        segment_id=first.segment_id,
+                        offset=first.offset,
+                        length=first.length,
+                    )
+                objects_tree.put(rebound.id, _serialize_object(rebound))
+                updated_count += 1
+            return updated_count
 
     def delete_object_with_accounting(self, *, bucket_id: int, key: str) -> ObjectMetadata:
         """Atomically delete object metadata, decrement bucket stats, and release quota."""

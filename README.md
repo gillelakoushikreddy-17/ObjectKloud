@@ -2,7 +2,7 @@
 
 ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
-> **Current Stage:** Milestone 05 — Segment Storage, `objects` Tree & Streaming Uploads/Downloads (chunked segment I/O, streaming SHA-256, HTTP `206` Range requests, atomic quota/bucket accounting, and prefix listing).
+> **Current Stage:** Milestone 06 — Multipart Uploads & Online Segment Compaction (resumable S3-style multipart uploads, zero-copy multi-extent `206` Range downloads, and crash-safe dead-space compaction).
 
 ---
 
@@ -157,6 +157,14 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 | `HEAD /api/v1/buckets/{name}/objects/{key}` | Fetch object metadata headers (`Content-Length`, `ETag`, `Accept-Ranges`) |
 | `GET /api/v1/buckets/{name}/objects/{key}` | Stream full (`200`) or partial `Range` (`206`) object downloads |
 | `DELETE /api/v1/buckets/{name}/objects/{key}` | Delete an object and release bucket stats & user storage quota |
+| `POST /api/v1/buckets/{name}/uploads` | Initiate a resumable multipart upload session |
+| `GET /api/v1/buckets/{name}/uploads` | List active multipart upload sessions inside an owned bucket |
+| `GET /api/v1/buckets/{name}/uploads/{upload_id}` | Retrieve uploaded parts and metadata for a multipart upload |
+| `PUT /api/v1/buckets/{name}/uploads/{upload_id}/parts/{part_number}` | Stream a numbered part payload into disk segment storage |
+| `POST /api/v1/buckets/{name}/uploads/{upload_id}/complete` | Validate part ETags and atomically commit the assembled object |
+| `DELETE /api/v1/buckets/{name}/uploads/{upload_id}` | Abort an active multipart upload session |
+| `GET /api/v1/system/storage/stats` | Inspect live vs. dead segment bytes and compaction eligibility |
+| `POST /api/v1/system/storage/compact` | Compact fragmented disk segments and reclaim dead bytes |
 | `GET /docs` | Interactive Swagger / OpenAPI documentation |
 
 ---

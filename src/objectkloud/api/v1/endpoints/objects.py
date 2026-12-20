@@ -8,8 +8,7 @@ from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from objectkloud.api.dependencies import CurrentUserDep, ObjectServiceDep
-from objectkloud.core.exceptions import ValidationError
+from objectkloud.api.dependencies import CurrentUserDep, ObjectServiceDep, parse_content_length
 from objectkloud.domain.objects import ObjectMetadata
 
 router = APIRouter(prefix="/buckets/{bucket_name}/objects", tags=["Objects"])
@@ -28,6 +27,7 @@ class ObjectMetadataResponse(BaseModel):
     segment_id: int
     offset: int
     length: int
+    part_count: int = 0
     created_at: datetime
     updated_at: datetime
 
@@ -45,6 +45,7 @@ class ObjectMetadataResponse(BaseModel):
             segment_id=obj.segment_id,
             offset=obj.offset,
             length=obj.length,
+            part_count=obj.part_count,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
@@ -56,15 +57,6 @@ class ObjectListResponse(BaseModel):
     objects: list[ObjectMetadataResponse]
     count: int
     total: int
-
-
-def _parse_content_length(raw_value: str | None) -> int | None:
-    if raw_value is None:
-        return None
-    try:
-        return int(raw_value)
-    except ValueError as exc:
-        raise ValidationError("Invalid Content-Length header.") from exc
 
 
 @router.get(
@@ -111,7 +103,7 @@ async def upload_object(
     object_service: ObjectServiceDep,
 ) -> ObjectMetadataResponse:
     """Stream incoming request body chunks into segment storage and commit metadata."""
-    declared_size = _parse_content_length(request.headers.get("content-length"))
+    declared_size = parse_content_length(request.headers.get("content-length"))
     content_type = request.headers.get("content-type", "application/octet-stream")
 
     metadata = await object_service.upload_object(

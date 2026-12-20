@@ -127,6 +127,22 @@ class Settings(BaseSettings):
         gt=0,
         description="Chunk size in bytes used when streaming uploads and downloads.",
     )
+    max_multipart_part_size_mb: int = Field(
+        default=100,
+        gt=0,
+        description="Maximum permitted size in megabytes for a single multipart upload part.",
+    )
+    max_multipart_size_mb: int = Field(
+        default=5120,
+        gt=0,
+        description="Maximum permitted total assembled size in megabytes for multipart objects.",
+    )
+    compaction_min_dead_ratio: float = Field(
+        default=0.25,
+        ge=0.0,
+        le=1.0,
+        description="Minimum dead-byte ratio (0.0-1.0) required to trigger segment compaction.",
+    )
 
     model_config = SettingsConfigDict(
         env_prefix="OBJECTKLOUD_",

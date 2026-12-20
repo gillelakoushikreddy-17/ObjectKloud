@@ -18,6 +18,12 @@ from objectkloud.infrastructure.embeddeddb.index import (
     EmbeddedDBIdentifierIndex,
 )
 from objectkloud.infrastructure.embeddeddb.manager import EmbeddedDBManager
+from objectkloud.infrastructure.embeddeddb.multipart_repository import (
+    BUCKET_UPLOADS_TREE,
+    MULTIPART_NAMESPACE,
+    MULTIPART_UPLOADS_TREE,
+    EmbeddedDBMultipartRepository,
+)
 from objectkloud.infrastructure.embeddeddb.object_repository import (
     BUCKET_OBJECTS_TREE,
     OBJECT_NAMESPACE,
@@ -38,8 +44,11 @@ __all__ = [
     "BUCKETS_TREE",
     "BUCKET_NAMESPACE",
     "BUCKET_OBJECTS_TREE",
+    "BUCKET_UPLOADS_TREE",
     "MAX_INT64",
     "MIN_INT64",
+    "MULTIPART_NAMESPACE",
+    "MULTIPART_UPLOADS_TREE",
     "OBJECTS_TREE",
     "OBJECT_NAMESPACE",
     "OWNER_BUCKETS_TREE",
@@ -50,6 +59,7 @@ __all__ = [
     "EmbeddedDBBucketRepository",
     "EmbeddedDBIdentifierIndex",
     "EmbeddedDBManager",
+    "EmbeddedDBMultipartRepository",
     "EmbeddedDBObjectRepository",
     "EmbeddedDBSequenceAllocator",
     "EmbeddedDBUserRepository",

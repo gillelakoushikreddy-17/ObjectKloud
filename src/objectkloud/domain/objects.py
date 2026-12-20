@@ -109,8 +109,17 @@ def parse_byte_range(range_header: str, total_size: int) -> tuple[int, int]:
 
 
 @dataclass(frozen=True, slots=True)
+class ObjectExtent:
+    """Physical slice of an object or part inside a single segment file."""
+
+    segment_id: int
+    offset: int
+    length: int
+
+
+@dataclass(frozen=True, slots=True)
 class ObjectMetadata:
-    """Metadata record for a stored object pointing into a raw disk segment."""
+    """Metadata record for a stored object pointing into one or more raw disk segments."""
 
     id: int
     bucket_id: int
@@ -125,3 +134,23 @@ class ObjectMetadata:
     created_at: datetime
     updated_at: datetime
     encryption: dict[str, str] | None = None
+    parts: tuple[ObjectExtent, ...] = ()
+
+    @property
+    def part_count(self) -> int:
+        """Return the number of distinct multipart extents, or 0 for single-PUT objects."""
+        return len(self.parts)
+
+    def extents(self) -> tuple[ObjectExtent, ...]:
+        """Return ordered physical extents for streaming reads and segment compaction."""
+        if self.parts:
+            return self.parts
+        if self.length > 0:
+            return (
+                ObjectExtent(
+                    segment_id=self.segment_id,
+                    offset=self.offset,
+                    length=self.length,
+                ),
+            )
+        return ()

@@ -106,3 +106,41 @@ def test_segment_read_detects_missing_or_truncated_files(tmp_path: Path) -> None
 
     with pytest.raises(ObjectKloudError, match="truncated"):
         list(storage.iter_range(segment_id=receipt.segment_id, offset=0, length=10))
+
+
+def test_writable_pool_scans_once_and_reloads_on_restart(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify begin_write uses the in-memory pool without rescanning after initialization."""
+    seg_dir = tmp_path / "segments"
+    storage = LocalSegmentStorage(seg_dir, max_segment_size_bytes=16)
+
+    # First write populates the pool once; block any further directory scans.
+    s1 = storage.begin_write()
+    s1.write_chunk(b"12345")
+    s1.commit()
+
+    def _fail_if_rescanned() -> list[int]:
+        raise AssertionError("Directory should not be rescanned after pool initialization")
+
+    monkeypatch.setattr(storage, "_discover_segment_ids", _fail_if_rescanned)
+
+    # Reuses segment 1, overflows to segment 2, and rotates to segment 3 without rescanning.
+    s2 = storage.begin_write()
+    s2.write_chunk(b"abcdefghijkl")  # 5 + 12 = 17 >= 16 (full)
+    r2 = s2.commit()
+    assert r2.segment_id == 1
+
+    s3 = storage.begin_write()
+    s3.write_chunk(b"new")
+    r3 = s3.commit()
+    assert r3.segment_id == 2
+
+    # Simulate process restart with a fresh LocalSegmentStorage instance.
+    restarted = LocalSegmentStorage(seg_dir, max_segment_size_bytes=16)
+    s4 = restarted.begin_write()
+    s4.write_chunk(b"-more")
+    r4 = s4.commit()
+    assert r4.segment_id == 2
+    assert r4.offset == 3

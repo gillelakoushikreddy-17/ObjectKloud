@@ -17,10 +17,20 @@ from objectkloud.core.exceptions import (
 )
 from objectkloud.domain.buckets import Bucket, BucketVisibility, validate_bucket_name
 from objectkloud.domain.objects import (
+    ObjectExtent,
     ObjectMetadata,
     parse_byte_range,
     validate_object_key,
 )
+
+
+@dataclass(frozen=True, slots=True)
+class SegmentInfo:
+    """Physical segment file status snapshot used by compaction planning."""
+
+    segment_id: int
+    size_bytes: int
+    is_busy: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +45,16 @@ class SegmentWriteReceipt:
 
 class SegmentWriteSession(Protocol):
     """Streaming write session for appending one object's payload to a segment file."""
+
+    @property
+    def segment_id(self) -> int:
+        """Return the numeric ID of the segment file backing this write session."""
+        ...
+
+    @property
+    def current_offset(self) -> int:
+        """Return the byte offset where the next written byte will land."""
+        ...
 
     def write_chunk(self, chunk: bytes) -> None:
         """Append chunk bytes sequentially to the active segment."""
@@ -52,8 +72,8 @@ class SegmentWriteSession(Protocol):
 class SegmentStorage(Protocol):
     """Port for streaming raw encrypted/binary payloads into disk segments."""
 
-    def begin_write(self) -> SegmentWriteSession:
-        """Acquire a segment write session for streaming an upload."""
+    def begin_write(self, *, force_new: bool = False) -> SegmentWriteSession:
+        """Acquire a segment write session for streaming an upload or compaction."""
         ...
 
     def iter_range(
@@ -76,6 +96,22 @@ class SegmentStorage(Protocol):
         expected_sha256: str,
     ) -> bool:
         """Verify stored segment slice matches expected_sha256."""
+        ...
+
+    def list_segments(self) -> list[SegmentInfo]:
+        """List all segment files on disk with size and current write-busy status."""
+        ...
+
+    def try_acquire_segment_exclusive(self, segment_id: int) -> bool:
+        """Exclusively reserve an idle segment file for compaction/deletion."""
+        ...
+
+    def release_segment(self, segment_id: int) -> None:
+        """Release an exclusive segment reservation."""
+        ...
+
+    def delete_segment(self, segment_id: int) -> int:
+        """Delete a segment file and return reclaimed byte count."""
         ...
 
 
@@ -101,6 +137,10 @@ class ObjectRepository(Protocol):
         """Return (page_of_objects, total_matching_count) for bucket_id."""
         ...
 
+    def list_all(self) -> list[ObjectMetadata]:
+        """Return all live ObjectMetadata records across all buckets."""
+        ...
+
     def save_object_with_accounting(
         self,
         *,
@@ -111,8 +151,17 @@ class ObjectRepository(Protocol):
         receipt: SegmentWriteReceipt,
         timestamp: datetime,
         encryption: dict[str, str] | None = None,
+        parts: tuple[ObjectExtent, ...] = (),
     ) -> ObjectMetadata:
         """Atomically save/overwrite metadata, update bucket stats, and reserve quota."""
+        ...
+
+    def update_extents_if_unchanged(
+        self,
+        *,
+        updates: dict[int, tuple[tuple[ObjectExtent, ...], tuple[ObjectExtent, ...]]],
+    ) -> int:
+        """Atomically update physical extents for objects still matching old extents."""
         ...
 
     def delete_object_with_accounting(self, *, bucket_id: int, key: str) -> ObjectMetadata:
@@ -253,6 +302,33 @@ class ObjectService:
             raise NotFoundError(f"Object '{clean_key}' was not found in bucket '{bucket.name}'.")
         return metadata
 
+    def _iter_extents(
+        self,
+        extents: tuple[ObjectExtent, ...],
+        *,
+        start_offset: int,
+        total_length: int,
+    ) -> Iterator[bytes]:
+        if total_length <= 0 or not extents:
+            return
+        skip = start_offset
+        remaining = total_length
+        for extent in extents:
+            if remaining <= 0:
+                break
+            if skip >= extent.length:
+                skip -= extent.length
+                continue
+            read_length = min(extent.length - skip, remaining)
+            yield from self._segment_storage.iter_range(
+                segment_id=extent.segment_id,
+                offset=extent.offset + skip,
+                length=read_length,
+                chunk_size=self._stream_chunk_size_bytes,
+            )
+            skip = 0
+            remaining -= read_length
+
     def download_object(
         self,
         *,
@@ -263,16 +339,15 @@ class ObjectService:
     ) -> DownloadStream:
         """Prepare a full (200) or partial (206) streaming object download."""
         metadata = self.head_object(bucket_name=bucket_name, key=key, caller_id=caller_id)
+        extents = metadata.extents()
 
         if range_header is not None:
             start, end = parse_byte_range(range_header, metadata.size_bytes)
             content_length = (end - start) + 1
-            physical_offset = metadata.offset + start
-            chunks = self._segment_storage.iter_range(
-                segment_id=metadata.segment_id,
-                offset=physical_offset,
-                length=content_length,
-                chunk_size=self._stream_chunk_size_bytes,
+            chunks = self._iter_extents(
+                extents,
+                start_offset=start,
+                total_length=content_length,
             )
             return DownloadStream(
                 metadata=metadata,
@@ -283,11 +358,10 @@ class ObjectService:
                 chunks=chunks,
             )
 
-        chunks = self._segment_storage.iter_range(
-            segment_id=metadata.segment_id,
-            offset=metadata.offset,
-            length=metadata.length,
-            chunk_size=self._stream_chunk_size_bytes,
+        chunks = self._iter_extents(
+            extents,
+            start_offset=0,
+            total_length=metadata.size_bytes,
         )
         end_offset = metadata.size_bytes - 1 if metadata.size_bytes > 0 else 0
         return DownloadStream(

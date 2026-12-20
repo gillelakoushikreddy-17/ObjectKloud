@@ -14,7 +14,9 @@ from objectkloud.application.auth import (
     UserRepository,
 )
 from objectkloud.application.buckets import BucketRepository, BucketService
+from objectkloud.application.compaction import CompactionService
 from objectkloud.application.health import HealthService, ReadinessState
+from objectkloud.application.multipart import MultipartRepository, MultipartService
 from objectkloud.application.objects import ObjectRepository, ObjectService, SegmentStorage
 from objectkloud.application.storage import DatabaseHealthProbe, IdentifierIndex, SequenceAllocator
 from objectkloud.core.config import Settings
@@ -22,12 +24,14 @@ from objectkloud.core.exceptions import (
     AuthenticationError,
     ConfigurationError,
     ServiceUnavailableError,
+    ValidationError,
 )
 from objectkloud.domain.users import User
 from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBBucketRepository,
     EmbeddedDBIdentifierIndex,
     EmbeddedDBManager,
+    EmbeddedDBMultipartRepository,
     EmbeddedDBObjectRepository,
     EmbeddedDBSequenceAllocator,
     EmbeddedDBUserRepository,
@@ -37,6 +41,16 @@ from objectkloud.infrastructure.storage import LocalSegmentStorage
 
 _bearer_scheme = HTTPBearer(auto_error=False)
 _BYTES_PER_MB = 1024 * 1024
+
+
+def parse_content_length(raw_value: str | None) -> int | None:
+    """Parse an optional HTTP Content-Length header or raise ValidationError."""
+    if raw_value is None:
+        return None
+    try:
+        return int(raw_value)
+    except ValueError as exc:
+        raise ValidationError("Invalid Content-Length header.") from exc
 
 
 def get_app_settings(request: Request) -> Settings:
@@ -155,6 +169,28 @@ def get_object_repository(
     )
 
 
+def get_multipart_repository(
+    db_manager: Annotated[EmbeddedDBManager, Depends(get_db_manager)],
+    index: Annotated[IdentifierIndex, Depends(get_identifier_index)],
+    object_repo: Annotated[ObjectRepository, Depends(get_object_repository)],
+) -> MultipartRepository:
+    """Provide a MultipartRepository backed by EmbeddedDB."""
+    idx_adapter = (
+        index
+        if isinstance(index, EmbeddedDBIdentifierIndex)
+        else EmbeddedDBIdentifierIndex(db_manager)
+    )
+    if isinstance(object_repo, EmbeddedDBObjectRepository):
+        obj_adapter = object_repo
+    else:
+        obj_adapter = EmbeddedDBObjectRepository(db_manager, index=idx_adapter)
+    return EmbeddedDBMultipartRepository(
+        db_manager,
+        object_repo=obj_adapter,
+        index=idx_adapter,
+    )
+
+
 def get_bucket_service(
     bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
 ) -> BucketService:
@@ -174,6 +210,38 @@ def get_object_service(
         object_repo=object_repo,
         segment_storage=segment_storage,
         max_upload_size_bytes=settings.max_upload_size_mb * _BYTES_PER_MB,
+        stream_chunk_size_bytes=settings.stream_chunk_size_bytes,
+    )
+
+
+def get_multipart_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
+    multipart_repo: Annotated[MultipartRepository, Depends(get_multipart_repository)],
+    segment_storage: Annotated[SegmentStorage, Depends(get_segment_storage)],
+) -> MultipartService:
+    """Construct the application MultipartService using injected ports and settings."""
+    return MultipartService(
+        bucket_repo=bucket_repo,
+        multipart_repo=multipart_repo,
+        segment_storage=segment_storage,
+        max_part_size_bytes=settings.max_multipart_part_size_mb * _BYTES_PER_MB,
+        max_multipart_size_bytes=settings.max_multipart_size_mb * _BYTES_PER_MB,
+    )
+
+
+def get_compaction_service(
+    settings: Annotated[Settings, Depends(get_app_settings)],
+    object_repo: Annotated[ObjectRepository, Depends(get_object_repository)],
+    multipart_repo: Annotated[MultipartRepository, Depends(get_multipart_repository)],
+    segment_storage: Annotated[SegmentStorage, Depends(get_segment_storage)],
+) -> CompactionService:
+    """Construct the application CompactionService using injected ports and settings."""
+    return CompactionService(
+        object_repo=object_repo,
+        multipart_repo=multipart_repo,
+        segment_storage=segment_storage,
+        min_dead_ratio=settings.compaction_min_dead_ratio,
         stream_chunk_size_bytes=settings.stream_chunk_size_bytes,
     )
 
@@ -243,7 +311,10 @@ IdentifierIndexDep = Annotated[IdentifierIndex, Depends(get_identifier_index)]
 UserRepositoryDep = Annotated[UserRepository, Depends(get_user_repository)]
 BucketRepositoryDep = Annotated[BucketRepository, Depends(get_bucket_repository)]
 ObjectRepositoryDep = Annotated[ObjectRepository, Depends(get_object_repository)]
+MultipartRepositoryDep = Annotated[MultipartRepository, Depends(get_multipart_repository)]
 BucketServiceDep = Annotated[BucketService, Depends(get_bucket_service)]
 ObjectServiceDep = Annotated[ObjectService, Depends(get_object_service)]
+MultipartServiceDep = Annotated[MultipartService, Depends(get_multipart_service)]
+CompactionServiceDep = Annotated[CompactionService, Depends(get_compaction_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 CurrentUserDep = Annotated[User, Depends(get_current_user)]

@@ -13,6 +13,12 @@ from objectkloud.application.auth import (
     UserRepository,
 )
 from objectkloud.application.buckets import BucketRepository, BucketService
+from objectkloud.application.compaction import (
+    CompactionResult,
+    CompactionService,
+    SegmentUsageReport,
+    StorageStatsResult,
+)
 from objectkloud.application.health import (
     HealthService,
     LivenessResult,
@@ -20,10 +26,12 @@ from objectkloud.application.health import (
     ReadinessState,
     SystemInfoResult,
 )
+from objectkloud.application.multipart import MultipartRepository, MultipartService
 from objectkloud.application.objects import (
     DownloadStream,
     ObjectRepository,
     ObjectService,
+    SegmentInfo,
     SegmentStorage,
     SegmentWriteReceipt,
     SegmentWriteSession,
@@ -39,20 +47,27 @@ __all__ = [
     "AuthService",
     "BucketRepository",
     "BucketService",
+    "CompactionResult",
+    "CompactionService",
     "DatabaseHealthProbe",
     "DownloadStream",
     "HealthService",
     "IdentifierIndex",
     "LivenessResult",
+    "MultipartRepository",
+    "MultipartService",
     "ObjectRepository",
     "ObjectService",
     "PasswordHasher",
     "ReadinessResult",
     "ReadinessState",
+    "SegmentInfo",
     "SegmentStorage",
+    "SegmentUsageReport",
     "SegmentWriteReceipt",
     "SegmentWriteSession",
     "SequenceAllocator",
+    "StorageStatsResult",
     "SystemInfoResult",
     "TokenClaims",
     "TokenService",

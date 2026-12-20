@@ -41,6 +41,13 @@ class EmbeddedDBIdentifierIndex:
         # Null byte separates namespace and key so ("a/b", "c") never collides with ("a", "b/c").
         return bucket_key_for(f"{namespace}\x00{key}")
 
+    def max_id(self, namespace: str) -> int:
+        """Return the highest monotonic ID allocated for namespace, or 0 if unused."""
+        clean_ns = namespace.strip()
+        if not clean_ns:
+            raise ValidationError("Identifier namespace must not be empty.")
+        return self._sequences.current_id(f"id:{clean_ns}")
+
     def get_id(self, namespace: str, key: str) -> int | None:
         """Look up the 64-bit integer ID for (namespace, key), or return None."""
         clean_ns, clean_key = self._validate_parts(namespace, key)
