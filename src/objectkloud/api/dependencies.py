@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
 from fastapi import Depends, Request
@@ -26,6 +27,7 @@ from objectkloud.core.exceptions import (
     ServiceUnavailableError,
     ValidationError,
 )
+from objectkloud.domain.objects import validate_encryption_metadata
 from objectkloud.domain.users import User
 from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBBucketRepository,
@@ -51,6 +53,19 @@ def parse_content_length(raw_value: str | None) -> int | None:
         return int(raw_value)
     except ValueError as exc:
         raise ValidationError("Invalid Content-Length header.") from exc
+
+
+def parse_encryption_header(raw_value: str | None) -> dict[str, str] | None:
+    """Parse optional X-ObjectKloud-Encryption JSON metadata enforcing zero-knowledge rules."""
+    if raw_value is None or not raw_value.strip():
+        return None
+    try:
+        decoded = json.loads(raw_value)
+    except json.JSONDecodeError as exc:
+        raise ValidationError("Invalid JSON in X-ObjectKloud-Encryption header.") from exc
+    if not isinstance(decoded, dict):
+        raise ValidationError("X-ObjectKloud-Encryption header must be a JSON object.")
+    return validate_encryption_metadata(decoded)
 
 
 def get_app_settings(request: Request) -> Settings:

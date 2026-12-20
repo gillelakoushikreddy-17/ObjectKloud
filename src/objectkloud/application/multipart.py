@@ -24,7 +24,12 @@ from objectkloud.domain.multipart import (
     compute_multipart_etag,
     validate_part_number,
 )
-from objectkloud.domain.objects import ObjectExtent, ObjectMetadata, validate_object_key
+from objectkloud.domain.objects import (
+    ObjectExtent,
+    ObjectMetadata,
+    validate_encryption_metadata,
+    validate_object_key,
+)
 
 
 class MultipartRepository(Protocol):
@@ -149,6 +154,7 @@ class MultipartService:
     ) -> MultipartUpload:
         """Create a new multipart upload session for (bucket_name, key)."""
         clean_key = validate_object_key(key)
+        clean_encryption = validate_encryption_metadata(encryption)
         bucket = self._require_bucket_owned(bucket_name, caller_id)
         resolved_content_type = content_type.strip() or "application/octet-stream"
         now = datetime.now(tz=UTC)
@@ -159,7 +165,7 @@ class MultipartService:
             owner_id=caller_id,
             content_type=resolved_content_type,
             timestamp=now,
-            encryption=encryption,
+            encryption=clean_encryption,
         )
 
     def list_uploads(self, *, bucket_name: str, caller_id: int) -> list[MultipartUpload]:

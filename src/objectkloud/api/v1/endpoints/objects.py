@@ -2,13 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from datetime import datetime
 
 from fastapi import APIRouter, Query, Request, Response, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
-from objectkloud.api.dependencies import CurrentUserDep, ObjectServiceDep, parse_content_length
+from objectkloud.api.dependencies import (
+    CurrentUserDep,
+    ObjectServiceDep,
+    parse_content_length,
+    parse_encryption_header,
+)
 from objectkloud.domain.objects import ObjectMetadata
 
 router = APIRouter(prefix="/buckets/{bucket_name}/objects", tags=["Objects"])
@@ -28,6 +34,7 @@ class ObjectMetadataResponse(BaseModel):
     offset: int
     length: int
     part_count: int = 0
+    encryption: dict[str, str] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -46,6 +53,7 @@ class ObjectMetadataResponse(BaseModel):
             offset=obj.offset,
             length=obj.length,
             part_count=obj.part_count,
+            encryption=obj.encryption,
             created_at=obj.created_at,
             updated_at=obj.updated_at,
         )
@@ -57,6 +65,22 @@ class ObjectListResponse(BaseModel):
     objects: list[ObjectMetadataResponse]
     count: int
     total: int
+
+
+def _build_object_headers(metadata: ObjectMetadata, *, content_length: int) -> dict[str, str]:
+    headers: dict[str, str] = {
+        "Content-Length": str(content_length),
+        "ETag": f'"{metadata.sha256}"',
+        "Accept-Ranges": "bytes",
+        "X-ObjectKloud-Object-Id": str(metadata.id),
+    }
+    if metadata.encryption is not None:
+        headers["X-ObjectKloud-Encryption"] = json.dumps(
+            metadata.encryption,
+            separators=(",", ":"),
+            sort_keys=True,
+        )
+    return headers
 
 
 @router.get(
@@ -105,6 +129,7 @@ async def upload_object(
     """Stream incoming request body chunks into segment storage and commit metadata."""
     declared_size = parse_content_length(request.headers.get("content-length"))
     content_type = request.headers.get("content-type", "application/octet-stream")
+    encryption = parse_encryption_header(request.headers.get("x-objectkloud-encryption"))
 
     metadata = await object_service.upload_object(
         bucket_name=bucket_name,
@@ -114,6 +139,7 @@ async def upload_object(
         content_type=content_type,
         chunks=request.stream(),
         declared_size=declared_size,
+        encryption=encryption,
     )
     return ObjectMetadataResponse.from_domain(metadata)
 
@@ -135,16 +161,9 @@ async def head_object(
         key=object_key,
         caller_id=current_user.id,
     )
-    return Response(
-        status_code=status.HTTP_200_OK,
-        headers={
-            "Content-Length": str(metadata.size_bytes),
-            "Content-Type": metadata.content_type,
-            "ETag": f'"{metadata.sha256}"',
-            "Accept-Ranges": "bytes",
-            "X-ObjectKloud-Object-Id": str(metadata.id),
-        },
-    )
+    headers = _build_object_headers(metadata, content_length=metadata.size_bytes)
+    headers["Content-Type"] = metadata.content_type
+    return Response(status_code=status.HTTP_200_OK, headers=headers)
 
 
 @router.get(
@@ -166,12 +185,7 @@ async def download_object(
         caller_id=current_user.id,
         range_header=request.headers.get("range"),
     )
-    headers: dict[str, str] = {
-        "Content-Length": str(stream.content_length),
-        "ETag": f'"{stream.metadata.sha256}"',
-        "Accept-Ranges": "bytes",
-        "X-ObjectKloud-Object-Id": str(stream.metadata.id),
-    }
+    headers = _build_object_headers(stream.metadata, content_length=stream.content_length)
     if stream.status_code == status.HTTP_206_PARTIAL_CONTENT:
         headers["Content-Range"] = (
             f"bytes {stream.start_offset}-{stream.end_offset}/{stream.metadata.size_bytes}"

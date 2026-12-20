@@ -2,7 +2,7 @@
 
 ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
-> **Current Stage:** Milestone 06 — Multipart Uploads & Online Segment Compaction (resumable S3-style multipart uploads, zero-copy multi-extent `206` Range downloads, and crash-safe dead-space compaction).
+> **Current Stage:** Milestone 07 — Zero-Knowledge Client Encryption (`AES-256-GCM-CHUNKED-V1`) & Python SDK (`objectkloud_sdk` with streaming client-side encryption, automatic multipart chunking, and strict server zero-knowledge header validation).
 
 ---
 
@@ -89,6 +89,11 @@ ObjectKloud/
 │       │       └── segments.py
 │       └── modules/
 │           └── __init__.py
+└── objectkloud_sdk/
+    ├── __init__.py
+    ├── client.py
+    ├── crypto.py
+    └── exceptions.py
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py
@@ -102,6 +107,7 @@ ObjectKloud/
 │   │   ├── test_logging.py
 │   │   ├── test_multipart_domain.py
 │   │   ├── test_object_domain.py
+│   │   ├── test_sdk_crypto.py
 │   │   ├── test_security.py
 │   │   └── test_user_domain.py
 │   └── integration/
@@ -116,6 +122,7 @@ ObjectKloud/
 │       ├── test_multipart_and_compaction.py
 │       ├── test_object_endpoints.py
 │       ├── test_routing.py
+│       ├── test_sdk_e2e.py
 │       ├── test_segment_storage.py
 │       ├── test_sequences_and_index.py
 │       └── test_user_repository.py

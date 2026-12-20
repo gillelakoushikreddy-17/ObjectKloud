@@ -1,4 +1,4 @@
-# ObjectKloud — Architecture Overview (Milestone 06)
+# ObjectKloud — Architecture Overview (Milestone 07)
 
 ## 1. Why a Modular Monolith?
 
@@ -71,4 +71,5 @@ Because `EmbeddedDB` strictly requires signed 64-bit integer keys (`[-2^63, 2^63
   - `users` tree + salted `scrypt` / `HS256` JWT authentication and atomic storage quota enforcement.
   - `buckets` tree + `_owner_buckets` secondary index enforcing DNS-safe names and non-empty delete protection.
   - `objects` tree + `_bucket_objects` secondary index pointing into `LocalSegmentStorage` (`segment-XXXXXX.dat`) managed via an in-memory $O(1)$ writable min-heap pool (`_writable_heap` + `_writable_set`) loaded once on first write.
-  - `multipart_uploads` tree + `_bucket_uploads` secondary index supporting resumable S3-style multipart uploads, zero-copy multi-extent assembly (`ObjectExtent`), composite ETags (`<sha256>-<part_count>`), cross-part `206` Range downloads, and crash-safe online segment compaction (`CompactionService`), leaving Milestones 07+ for client-side `AES-256-GCM` encryption, Python SDK, and Web UI/benchmarks.
+  - `multipart_uploads` tree + `_bucket_uploads` secondary index supporting resumable S3-style multipart uploads, zero-copy multi-extent assembly (`ObjectExtent`), composite ETags (`<sha256>-<part_count>`), cross-part `206` Range downloads, and crash-safe online segment compaction (`CompactionService`).
+  - **Milestone 07 Zero-Knowledge Encryption & Python SDK (`src/objectkloud_sdk/`):** Standalone client library providing `PBKDF2-SHA256` key derivation and chunked authenticated `AES-256-GCM` encryption (`AES-256-GCM-CHUNKED-V1` with per-chunk index + EOF AAD), automatic single-PUT vs multipart uploads, and strict server validation (`validate_encryption_metadata`) rejecting any key/secret material via `X-ObjectKloud-Encryption`, leaving Milestone 08 for Web Drive UI & benchmarks.

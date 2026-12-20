@@ -20,6 +20,7 @@ from objectkloud.domain.objects import (
     ObjectExtent,
     ObjectMetadata,
     parse_byte_range,
+    validate_encryption_metadata,
     validate_object_key,
 )
 
@@ -238,6 +239,7 @@ class ObjectService:
     ) -> ObjectMetadata:
         """Stream payload chunks into a segment file and atomically commit metadata."""
         clean_key = validate_object_key(key)
+        clean_encryption = validate_encryption_metadata(encryption)
         bucket = self._require_bucket_for_write(bucket_name, caller_id)
 
         if declared_size is not None:
@@ -284,7 +286,7 @@ class ObjectService:
             content_type=resolved_content_type,
             receipt=receipt,
             timestamp=datetime.now(tz=UTC),
-            encryption=encryption,
+            encryption=clean_encryption,
         )
 
     def head_object(

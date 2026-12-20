@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from typing import Any
 
 from fastapi import APIRouter, Request, Response, status
 from pydantic import BaseModel, Field
@@ -14,6 +15,7 @@ from objectkloud.api.dependencies import (
 )
 from objectkloud.api.v1.endpoints.objects import ObjectMetadataResponse
 from objectkloud.domain.multipart import CompletedPartSpec, MultipartPart, MultipartUpload
+from objectkloud.domain.objects import validate_encryption_metadata
 
 router = APIRouter(prefix="/buckets/{bucket_name}/uploads", tags=["Multipart Uploads"])
 
@@ -23,6 +25,7 @@ class InitiateUploadRequest(BaseModel):
 
     key: str = Field(..., min_length=1)
     content_type: str = Field(default="application/octet-stream")
+    encryption: dict[str, Any] | None = None
 
 
 class MultipartPartResponse(BaseModel):
@@ -61,6 +64,7 @@ class MultipartUploadResponse(BaseModel):
     part_count: int
     total_bytes: int
     parts: list[MultipartPartResponse]
+    encryption: dict[str, str] | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -76,6 +80,7 @@ class MultipartUploadResponse(BaseModel):
             part_count=len(upload.parts),
             total_bytes=upload.total_bytes,
             parts=[MultipartPartResponse.from_domain(part) for part in upload.parts],
+            encryption=upload.encryption,
             created_at=upload.created_at,
             updated_at=upload.updated_at,
         )
@@ -120,6 +125,7 @@ async def initiate_multipart_upload(
         key=payload.key,
         caller_id=current_user.id,
         content_type=payload.content_type,
+        encryption=validate_encryption_metadata(payload.encryption),
     )
     return MultipartUploadResponse.from_domain(upload)
 

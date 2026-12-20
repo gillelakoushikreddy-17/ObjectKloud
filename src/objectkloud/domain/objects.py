@@ -4,10 +4,60 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from typing import Any
 
 from objectkloud.core.exceptions import InvalidRangeError, ValidationError
 
 MAX_OBJECT_KEY_BYTES = 1024
+_MAX_ENCRYPTION_FIELDS = 16
+_MAX_ENCRYPTION_KEY_LEN = 64
+_MAX_ENCRYPTION_VALUE_LEN = 1024
+_FORBIDDEN_ENCRYPTION_KEYS = frozenset(
+    {
+        "key",
+        "secret",
+        "password",
+        "passphrase",
+        "private_key",
+        "master_key",
+        "encryption_key",
+        "data_key",
+        "raw_key",
+        "plaintext_key",
+    }
+)
+
+
+def validate_encryption_metadata(raw: dict[str, Any] | None) -> dict[str, str] | None:
+    """Validate non-secret client encryption metadata and forbid key/secret material."""
+    if raw is None:
+        return None
+    if not isinstance(raw, dict) or not raw:
+        raise ValidationError("Encryption metadata must be a non-empty JSON object.")
+    if len(raw) > _MAX_ENCRYPTION_FIELDS:
+        raise ValidationError(
+            f"Encryption metadata must not exceed {_MAX_ENCRYPTION_FIELDS} fields."
+        )
+
+    cleaned: dict[str, str] = {}
+    for field_name, field_value in raw.items():
+        if not isinstance(field_name, str) or not isinstance(field_value, str):
+            raise ValidationError("Encryption metadata keys and values must be strings.")
+        key_clean = field_name.strip()
+        val_clean = field_value.strip()
+        if not key_clean or not val_clean:
+            raise ValidationError("Encryption metadata keys and values must not be empty.")
+        if len(key_clean) > _MAX_ENCRYPTION_KEY_LEN or len(val_clean) > _MAX_ENCRYPTION_VALUE_LEN:
+            raise ValidationError("Encryption metadata field exceeds maximum allowed length.")
+        if key_clean.lower() in _FORBIDDEN_ENCRYPTION_KEYS:
+            raise ValidationError(
+                f"Zero-knowledge policy forbids sending '{key_clean}' to the server."
+            )
+        cleaned[key_clean] = val_clean
+
+    if "algorithm" not in cleaned:
+        raise ValidationError("Encryption metadata must include an 'algorithm' field.")
+    return cleaned
 
 
 def validate_object_key(key: str) -> str:

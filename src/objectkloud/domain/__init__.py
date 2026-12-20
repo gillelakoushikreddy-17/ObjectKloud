@@ -20,6 +20,7 @@ from objectkloud.domain.objects import (
     ObjectExtent,
     ObjectMetadata,
     parse_byte_range,
+    validate_encryption_metadata,
     validate_object_key,
 )
 from objectkloud.domain.users import (
@@ -48,6 +49,7 @@ __all__ = [
     "normalize_part_etag",
     "parse_byte_range",
     "validate_bucket_name",
+    "validate_encryption_metadata",
     "validate_object_key",
     "validate_part_number",
     "validate_password_strength",
