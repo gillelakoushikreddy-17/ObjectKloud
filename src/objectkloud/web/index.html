@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="objectkloud-api-prefix" content="__OBJECTKLOUD_API_PREFIX__" />
+    <title>ObjectKloud — Zero-Knowledge Drive</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- Auth Screen -->
+    <section id="auth-view" class="auth-shell">
+      <div class="auth-card">
+        <div class="brand-header">
+          <div class="brand-mark" aria-hidden="true">OK</div>
+          <div>
+            <h1>ObjectKloud</h1>
+            <p class="muted">Zero-knowledge S3-inspired object storage</p>
+          </div>
+        </div>
+
+        <div class="tab-row" role="tablist">
+          <button type="button" id="tab-login" class="tab-btn active" role="tab" aria-selected="true">
+            Sign in
+          </button>
+          <button type="button" id="tab-register" class="tab-btn" role="tab" aria-selected="false">
+            Create account
+          </button>
+        </div>
+
+        <form id="auth-form" class="stack" autocomplete="on">
+          <label class="field">
+            <span>Username</span>
+            <input
+              id="auth-username"
+              type="text"
+              minlength="3"
+              maxlength="32"
+              placeholder="e.g. koushik"
+              required
+            />
+          </label>
+          <label class="field">
+            <span>Password</span>
+            <input
+              id="auth-password"
+              type="password"
+              minlength="8"
+              maxlength="128"
+              placeholder="Minimum 8 characters"
+              required
+            />
+          </label>
+          <button type="submit" id="auth-submit" class="btn btn-primary">Sign in</button>
+        </form>
+
+        <div class="auth-footer">
+          <span class="pill">AES-256-GCM Client-Side Encryption</span>
+          <a href="/docs" target="_blank" rel="noreferrer" class="link-subtle">API Docs ↗</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Drive Workspace -->
+    <div id="app-view" class="app-shell hidden">
+      <aside class="sidebar">
+        <div class="brand-row">
+          <div class="brand-mark small" aria-hidden="true">OK</div>
+          <span class="brand-name">ObjectKloud</span>
+        </div>
+
+        <div class="quota-box">
+          <div class="quota-meta">
+            <span id="current-username" class="strong">—</span>
+            <span id="quota-text" class="muted tiny">0 B / 0 B</span>
+          </div>
+          <div class="progress-track">
+            <div id="quota-bar" class="progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="section-head">
+            <span>Buckets</span>
+            <button type="button" id="btn-open-bucket-modal" class="btn-icon" title="New bucket">
+              +
+            </button>
+          </div>
+          <ul id="bucket-list" class="bucket-list"></ul>
+        </div>
+
+        <div class="sidebar-footer">
+          <button type="button" id="btn-open-storage" class="btn btn-ghost full-width">
+            Storage &amp; Compaction
+          </button>
+          <a href="/docs" target="_blank" rel="noreferrer" class="btn btn-ghost full-width">
+            OpenAPI Docs ↗
+          </a>
+          <button type="button" id="btn-logout" class="btn btn-danger-ghost full-width">
+            Sign out
+          </button>
+        </div>
+      </aside>
+
+      <main class="main-panel">
+        <header class="topbar">
+          <div>
+            <h2 id="active-bucket-title">Select a bucket</h2>
+            <p id="active-bucket-subtitle" class="muted tiny">
+              Create or choose a bucket from the sidebar to manage objects.
+            </p>
+          </div>
+          <div class="topbar-actions">
+            <input
+              id="prefix-filter"
+              type="search"
+              class="search-input"
+              placeholder="Filter by prefix..."
+              disabled
+            />
+            <button type="button" id="btn-delete-bucket" class="btn btn-danger-ghost" disabled>
+              Delete bucket
+            </button>
+            <button type="button" id="btn-refresh" class="btn btn-secondary" disabled>
+              Refresh
+            </button>
+          </div>
+        </header>
+
+        <!-- Upload Zone -->
+        <section id="upload-zone" class="upload-zone disabled">
+          <div class="upload-controls">
+            <div class="drop-copy">
+              <strong>Upload objects</strong>
+              <span class="muted tiny">
+                Drag and drop a file here or pick one. Large files switch to multipart automatically.
+              </span>
+            </div>
+            <div class="upload-inputs">
+              <input
+                id="upload-key-input"
+                type="text"
+                class="compact-input"
+                placeholder="Object key (optional override)"
+              />
+              <input
+                id="upload-passphrase"
+                type="password"
+                class="compact-input"
+                placeholder="Encryption passphrase (optional)"
+              />
+              <label class="btn btn-primary file-label">
+                Choose file
+                <input id="file-input" type="file" hidden />
+              </label>
+            </div>
+          </div>
+          <div id="upload-status" class="upload-status hidden">
+            <span id="upload-status-text">Uploading...</span>
+            <div class="progress-track">
+              <div id="upload-progress-bar" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Objects Table -->
+        <section class="card table-card">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Key</th>
+                  <th>Size</th>
+                  <th>Security</th>
+                  <th>ETag</th>
+                  <th>Updated</th>
+                  <th class="align-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="object-table-body">
+                <tr>
+                  <td colspan="6" class="empty-cell muted">No bucket selected.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Create Bucket Modal -->
+    <dialog id="bucket-modal" class="modal">
+      <form id="bucket-form" method="dialog" class="stack">
+        <h3>Create Bucket</h3>
+        <label class="field">
+          <span>Bucket name (DNS-safe, 3–63 chars)</span>
+          <input
+            id="bucket-name-input"
+            type="text"
+            minlength="3"
+            maxlength="63"
+            pattern="[a-z0-9](?:[a-z0-9-]{1,61})[a-z0-9]"
+            placeholder="e.g. my-private-vault"
+            required
+          />
+        </label>
+        <label class="field">
+          <span>Visibility</span>
+          <select id="bucket-visibility-input">
+            <option value="private">Private (owner only)</option>
+            <option value="public_read">Public read</option>
+          </select>
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-close-bucket-modal" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Create</button>
+        </div>
+      </form>
+    </dialog>
+
+    <!-- Storage & Compaction Modal -->
+    <dialog id="storage-modal" class="modal wide">
+      <div class="stack">
+        <div class="section-head">
+          <h3>Segment Storage &amp; Compaction</h3>
+          <button type="button" id="btn-close-storage-modal" class="btn-icon" title="Close">
+            ×
+          </button>
+        </div>
+        <div id="storage-summary" class="stat-grid"></div>
+        <div class="table-wrap compact-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Segment</th>
+                <th>File Size</th>
+                <th>Live</th>
+                <th>Dead</th>
+                <th>Fragmentation</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="segment-table-body"></tbody>
+          </table>
+        </div>
+        <div class="modal-actions">
+          <button type="button" id="btn-refresh-storage" class="btn btn-secondary">
+            Refresh Stats
+          </button>
+          <button type="button" id="btn-compact-force" class="btn btn-primary">
+            Run Compaction
+          </button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- Passphrase Prompt Modal (for decrypting downloaded files) -->
+    <dialog id="decrypt-modal" class="modal">
+      <form id="decrypt-form" class="stack">
+        <h3>Decrypt Zero-Knowledge Object</h3>
+        <p id="decrypt-object-label" class="muted tiny">
+          Enter the passphrase used when encrypting this file. Decryption happens locally in your browser.
+        </p>
+        <label class="field">
+          <span>Passphrase</span>
+          <input id="decrypt-passphrase-input" type="password" required />
+        </label>
+        <div class="modal-actions">
+          <button type="button" id="btn-close-decrypt-modal" class="btn btn-ghost">Cancel</button>
+          <button type="submit" class="btn btn-primary">Decrypt &amp; Download</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script type="module" src="/static/app.js"></script>
+  </body>
+</html>

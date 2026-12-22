@@ -2,7 +2,7 @@
 
 ObjectKloud is an S3-inspired, zero-knowledge object storage platform built with Python and FastAPI. It is engineered for long-term evolution into a secure, high-throughput storage system where client-side cryptography keeps plaintext data and file encryption keys off the server.
 
-> **Current Stage:** Milestone 07 — Zero-Knowledge Client Encryption (`AES-256-GCM-CHUNKED-V1`) & Python SDK (`objectkloud_sdk` with streaming client-side encryption, automatic multipart chunking, and strict server zero-knowledge header validation).
+> **Current Stage:** Milestone 08 (Complete — 8/8) — Zero-Knowledge Web Drive UI (Web Crypto API), Python SDK CLI, and Performance Benchmarks.
 
 ---
 
@@ -36,7 +36,8 @@ ObjectKloud/
 │       │   ├── router.py
 │       │   ├── endpoints/
 │       │   │   ├── __init__.py
-│       │   │   └── health.py
+│       │   │   ├── health.py
+│       │   │   └── web.py
 │       │   └── v1/
 │       │       ├── __init__.py
 │       │       ├── router.py
@@ -89,11 +90,19 @@ ObjectKloud/
 │       │       └── segments.py
 │       └── modules/
 │           └── __init__.py
-└── objectkloud_sdk/
-    ├── __init__.py
-    ├── client.py
-    ├── crypto.py
-    └── exceptions.py
+│       └── web/
+│           ├── app.js
+│           ├── crypto.js
+│           ├── index.html
+│           └── styles.css
+├── src/objectkloud_sdk/
+│   ├── __init__.py
+│   ├── cli.py
+│   ├── client.py
+│   ├── crypto.py
+│   └── exceptions.py
+├── benchmarks/
+│   └── benchmark_storage.py
 ├── tests/
 │   ├── __init__.py
 │   ├── conftest.py
@@ -107,6 +116,7 @@ ObjectKloud/
 │   │   ├── test_logging.py
 │   │   ├── test_multipart_domain.py
 │   │   ├── test_object_domain.py
+│   │   ├── test_sdk_cli.py
 │   │   ├── test_sdk_crypto.py
 │   │   ├── test_security.py
 │   │   └── test_user_domain.py
@@ -125,7 +135,8 @@ ObjectKloud/
 │       ├── test_sdk_e2e.py
 │       ├── test_segment_storage.py
 │       ├── test_sequences_and_index.py
-│       └── test_user_repository.py
+│       ├── test_user_repository.py
+│       └── test_web_ui.py
 ├── docs/
 │   ├── architecture/
 │   │   └── overview.md
@@ -187,6 +198,7 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 
 | Method & Path | Purpose |
 |---|---|
+| `GET /` / `GET /drive` | Zero-knowledge Web Drive UI (browser-side `AES-256-GCM-CHUNKED-V1` via Web Crypto API) |
 | `GET /health/live` | Constant-time, zero-I/O liveness probe confirming the application process is responsive |
 | `GET /health/ready` | Readiness probe verifying application initialization and `EmbeddedDB` health (`is_open` and not `is_poisoned`) |
 | `GET /api/v1/system/info` | Non-sensitive service metadata under the versioned v1 API |
@@ -214,6 +226,41 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 
 ---
 
+## CLI & Benchmarks
+
+Use the standalone Python SDK CLI (after `pip install -e ".[dev,sdk]"`):
+
+```bash
+objectkloud --url http://127.0.0.1:8000 register --username koushik --password strongpass
+objectkloud --url http://127.0.0.1:8000 login --username koushik --password strongpass
+objectkloud --token <JWT> create-bucket my-vault
+objectkloud --token <JWT> upload my-vault docs/report.pdf ./report.pdf --passphrase my-secret
+objectkloud --token <JWT> download my-vault docs/report.pdf ./restored.pdf --passphrase my-secret
+objectkloud --token <JWT> stats
+objectkloud --token <JWT> compact --force
+```
+
+Run reproducible storage and cryptography benchmarks:
+
+```bash
+python benchmarks/benchmark_storage.py
+```
+
+Latest local benchmark (`object=256 KB x 12, multipart=4 MB`, in-process `TestClient`):
+
+| Operation | Throughput (MB/s) | Avg (ms) | P95 (ms) |
+|---|---:|---:|---:|
+| Single PUT (256 KB) | 51.17 | 4.89 | 3.70 |
+| Full GET (256 KB) | 85.75 | 2.92 | 3.04 |
+| HTTP 206 Range (64 KB) | 26.45 | 2.36 | 2.50 |
+| Multipart Upload (4 MB / 1 MB parts) | 183.19 | 21.84 | 21.84 |
+| AES-256-GCM Encrypt (4 MB) | 2288.33 | 1.75 | 1.75 |
+| AES-256-GCM Decrypt (4 MB) | 1809.10 | 2.21 | 2.21 |
+
+Compaction: `13.08 ms` (`1` segment compacted, `7.00 MB` reclaimed, `4.75 MB` rewritten).
+
+---
+
 ## Running Tests & Quality Checks
 
 Run the full test suite:
@@ -225,12 +272,12 @@ pytest -v
 Run Ruff linting and formatting checks:
 
 ```bash
-ruff check src tests
-ruff format --check src tests
+ruff check src tests benchmarks
+ruff format --check src tests benchmarks
 ```
 
 Run strict static type checking:
 
 ```bash
-mypy src tests
+mypy src tests benchmarks
 ```
