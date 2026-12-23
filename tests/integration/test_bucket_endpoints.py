@@ -88,6 +88,11 @@ async def test_bucket_crud_ownership_visibility_and_non_empty_guard(
     assert bob_list.status_code == 200
     assert bob_list.json() == {"buckets": [], "count": 0}
 
+    # Bob discovers Alice's public_read bucket via /api/v1/buckets/public (and never private).
+    pub_list = await client.get("/api/v1/buckets/public", headers=bob_headers)
+    assert pub_list.status_code == 200
+    assert [b["name"] for b in pub_list.json()["buckets"]] == ["alice-public"]
+
     # Bob cannot create a bucket using Alice's existing bucket name (409 Conflict).
     dup_resp = await client.post(
         "/api/v1/buckets",

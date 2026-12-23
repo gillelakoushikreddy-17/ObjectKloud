@@ -25,6 +25,10 @@ class BucketRepository(Protocol):
         """Return all buckets owned by owner_id."""
         ...
 
+    def list_public(self) -> list[Bucket]:
+        """Return all buckets with public_read visibility."""
+        ...
+
     def create_bucket(
         self,
         *,
@@ -86,6 +90,10 @@ class BucketService:
     def list_user_buckets(self, *, owner_id: int) -> list[Bucket]:
         """Return all buckets owned by owner_id."""
         return self._bucket_repo.list_by_owner(owner_id)
+
+    def list_public_buckets(self) -> list[Bucket]:
+        """Return all buckets marked public_read across all users."""
+        return self._bucket_repo.list_public()
 
     def get_bucket(self, *, name: str, caller_id: int) -> Bucket:
         """Fetch bucket metadata if the caller is the owner or the bucket is public-read."""

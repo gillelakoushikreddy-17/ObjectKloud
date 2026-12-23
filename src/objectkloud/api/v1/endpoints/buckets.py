@@ -96,6 +96,22 @@ async def list_buckets(
 
 
 @router.get(
+    "/public",
+    response_model=BucketListResponse,
+    summary="List Public Buckets",
+    description="List all public_read buckets readable across users.",
+)
+async def list_public_buckets(
+    _current_user: CurrentUserDep,
+    bucket_service: BucketServiceDep,
+) -> BucketListResponse:
+    """Return all buckets marked public_read."""
+    buckets = bucket_service.list_public_buckets()
+    items = [BucketResponse.from_domain(bucket) for bucket in buckets]
+    return BucketListResponse(buckets=items, count=len(items))
+
+
+@router.get(
     "/{bucket_name}",
     response_model=BucketResponse,
     summary="Get Bucket Metadata",

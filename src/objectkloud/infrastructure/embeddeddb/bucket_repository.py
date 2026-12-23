@@ -109,6 +109,22 @@ class EmbeddedDBBucketRepository:
                 buckets.append(bucket)
         return sorted(buckets, key=lambda b: b.name)
 
+    def list_public(self) -> list[Bucket]:
+        """Return all public_read buckets across all users sorted by name."""
+        max_id = self._index.max_id(BUCKET_NAMESPACE)
+        if max_id <= 0 or not self._db_manager.has_tree(self._tree_name):
+            return []
+        tree = self._db_manager.db.open_tree(self._tree_name)
+        public_buckets: list[Bucket] = []
+        for bucket_id in range(1, max_id + 1):
+            raw = tree.get(bucket_id)
+            if raw is None:
+                continue
+            bucket = _deserialize_bucket(raw)
+            if bucket.visibility is BucketVisibility.PUBLIC_READ:
+                public_buckets.append(bucket)
+        return sorted(public_buckets, key=lambda b: b.name)
+
     def create_bucket(
         self,
         *,

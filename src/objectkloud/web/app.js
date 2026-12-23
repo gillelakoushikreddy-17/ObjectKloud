@@ -66,6 +66,7 @@ const state = {
   ws: loadWorkspace(""),
   page: "dashboard", // dashboard | files | recent | starred | analytics | notifications
   buckets: [],
+  publicBuckets: [],
   activeBucket: null,
   currentFolder: "", // virtual prefix ending in "" or "folder/"
   objects: [],
@@ -504,6 +505,18 @@ function renderProfile() {
   el("tab-settings-admin").classList.toggle("hidden", !isAdmin);
 }
 
+function findBucketByName(name) {
+  return (
+    state.buckets.find((b) => b.name === name) ||
+    state.publicBuckets.find((b) => b.name === name) ||
+    null
+  );
+}
+
+function isBucketOwner(bucket) {
+  return Boolean(bucket && state.user && bucket.owner_id === state.user.id);
+}
+
 function renderBucketsSidebar() {
   const list = el("bucket-list");
   list.replaceChildren();
@@ -513,51 +526,68 @@ function renderBucketsSidebar() {
     li.style.padding = "0.35rem 0.5rem";
     li.textContent = "No buckets yet.";
     list.appendChild(li);
-    return;
-  }
-
-  const sorted = [...state.buckets].sort((a, b) => {
-    const aPin = state.ws.pinnedBuckets.includes(a.name) ? 0 : 1;
-    const bPin = state.ws.pinnedBuckets.includes(b.name) ? 0 : 1;
-    return aPin - bPin || a.name.localeCompare(b.name);
-  });
-
-  for (const b of sorted) {
-    const li = document.createElement("li");
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `bucket-item ${state.activeBucket === b.name && state.page === "files" ? "active" : ""}`;
-    btn.innerHTML = b.visibility === "public_read" ? ICONS.bucketPublic : ICONS.bucketPrivate;
-
-    const name = document.createElement("span");
-    name.className = "ellipsis";
-    name.textContent = b.name;
-    btn.appendChild(name);
-
-    if (state.ws.pinnedBuckets.includes(b.name)) {
-      const pin = document.createElement("span");
-      pin.className = "pin-dot";
-      pin.textContent = "★";
-      pin.title = "Pinned bucket";
-      btn.appendChild(pin);
-    }
-
-    const cnt = document.createElement("span");
-    cnt.className = "nav-count";
-    cnt.textContent = String(b.object_count);
-    btn.appendChild(cnt);
-
-    btn.addEventListener("click", () => {
-      state.activeBucket = b.name;
-      state.currentFolder = "";
-      state.ws.lastBucket = b.name;
-      persistWs();
-      navigateTo("files");
-      refreshObjects().catch((e) => showToast(e.message, "error"));
+  } else {
+    const sorted = [...state.buckets].sort((a, b) => {
+      const aPin = state.ws.pinnedBuckets.includes(a.name) ? 0 : 1;
+      const bPin = state.ws.pinnedBuckets.includes(b.name) ? 0 : 1;
+      return aPin - bPin || a.name.localeCompare(b.name);
     });
-    li.appendChild(btn);
-    list.appendChild(li);
+
+    for (const b of sorted) {
+      list.appendChild(buildBucketSidebarItem(b));
+    }
   }
+
+  const pubList = el("public-bucket-list");
+  const pubHeader = el("public-buckets-header");
+  if (pubList && pubHeader) {
+    pubList.replaceChildren();
+    const othersPublic = state.publicBuckets.filter(
+      (b) => !state.buckets.some((own) => own.name === b.name)
+    );
+    pubHeader.classList.toggle("hidden", othersPublic.length === 0);
+    pubList.classList.toggle("hidden", othersPublic.length === 0);
+    for (const b of othersPublic) {
+      pubList.appendChild(buildBucketSidebarItem(b));
+    }
+  }
+}
+
+function buildBucketSidebarItem(b) {
+  const li = document.createElement("li");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `bucket-item ${state.activeBucket === b.name && state.page === "files" ? "active" : ""}`;
+  btn.innerHTML = b.visibility === "public_read" ? ICONS.bucketPublic : ICONS.bucketPrivate;
+
+  const name = document.createElement("span");
+  name.className = "ellipsis";
+  name.textContent = b.name;
+  btn.appendChild(name);
+
+  if (state.ws.pinnedBuckets.includes(b.name)) {
+    const pin = document.createElement("span");
+    pin.className = "pin-dot";
+    pin.textContent = "★";
+    pin.title = "Pinned bucket";
+    btn.appendChild(pin);
+  }
+
+  const cnt = document.createElement("span");
+  cnt.className = "nav-count";
+  cnt.textContent = String(b.object_count);
+  btn.appendChild(cnt);
+
+  btn.addEventListener("click", () => {
+    state.activeBucket = b.name;
+    state.currentFolder = "";
+    state.ws.lastBucket = b.name;
+    persistWs();
+    navigateTo("files");
+    refreshObjects().catch((e) => showToast(e.message, "error"));
+  });
+  li.appendChild(btn);
+  return li;
 }
 
 function renderNotifPopover() {
@@ -594,19 +624,34 @@ function renderNotifPopover() {
 // --- Data Loading ---
 async function refreshAll() {
   if (!state.token) return;
-  const [meRes, bucketsRes] = await Promise.all([apiFetch("/auth/me"), apiFetch("/buckets")]);
+  const [meRes, bucketsRes, pubRes] = await Promise.all([
+    apiFetch("/auth/me"),
+    apiFetch("/buckets"),
+    apiFetch("/buckets/public").catch(() => null),
+  ]);
   state.user = await meRes.json();
   const bData = await bucketsRes.json();
   state.buckets = bData.buckets || [];
+  if (pubRes && pubRes.ok) {
+    const pData = await pubRes.json();
+    state.publicBuckets = pData.buckets || [];
+  } else {
+    state.publicBuckets = [];
+  }
 
-  if (!state.activeBucket && state.buckets.length) {
-    if (state.prefs.rememberLastBucket && state.ws.lastBucket && state.buckets.some((b) => b.name === state.ws.lastBucket)) {
+  const allKnown = [...state.buckets, ...state.publicBuckets];
+  if (!state.activeBucket && allKnown.length) {
+    if (
+      state.prefs.rememberLastBucket &&
+      state.ws.lastBucket &&
+      allKnown.some((b) => b.name === state.ws.lastBucket)
+    ) {
       state.activeBucket = state.ws.lastBucket;
     } else {
-      state.activeBucket = state.buckets[0].name;
+      state.activeBucket = allKnown[0].name;
     }
-  } else if (state.activeBucket && !state.buckets.some((b) => b.name === state.activeBucket)) {
-    state.activeBucket = state.buckets[0]?.name || null;
+  } else if (state.activeBucket && !allKnown.some((b) => b.name === state.activeBucket)) {
+    state.activeBucket = allKnown[0]?.name || null;
   }
 
   renderProfile();
@@ -1053,7 +1098,7 @@ function visibleFilteredObjects() {
 }
 
 function renderFileManagerPage(area) {
-  const bucket = state.buckets.find((b) => b.name === state.activeBucket);
+  const bucket = findBucketByName(state.activeBucket);
   if (!bucket) {
     const empty = document.createElement("div");
     empty.className = "empty-state";
@@ -1143,6 +1188,7 @@ function renderFileManagerPage(area) {
   const delBucketBtn = document.createElement("button");
   delBucketBtn.className = "btn btn-danger-ghost btn-sm";
   delBucketBtn.textContent = "Delete bucket";
+  delBucketBtn.classList.toggle("hidden", !isOwner);
   delBucketBtn.addEventListener("click", () => deleteCurrentBucket());
   right.append(pinBtn, refBtn, delBucketBtn);
   titleRow.append(left, right);
@@ -1390,7 +1436,12 @@ function decorateTileChrome(tile, obj, bucket, ref) {
     e.stopPropagation();
     handleDeleteObject(obj.key, bucket);
   });
-  actions.append(starBtn, dlBtn, delBtn);
+  const activeBucketObj = findBucketByName(bucket);
+  if (isBucketOwner(activeBucketObj)) {
+    actions.append(starBtn, dlBtn, delBtn);
+  } else {
+    actions.append(starBtn, dlBtn);
+  }
   tile.appendChild(actions);
 
   // Color label + tags.
@@ -2052,6 +2103,11 @@ async function uploadMultipartBlob(bucket, key, contentType, payloadBlob, encMet
 }
 
 async function handleUploadFiles(fileList) {
+  const activeBucketObj = findBucketByName(state.activeBucket);
+  if (!isBucketOwner(activeBucketObj)) {
+    showToast("You can only upload to your own buckets.", "error");
+    return;
+  }
   const files = Array.from(fileList || []);
   if (!files.length || !state.activeBucket) return;
 
@@ -2878,12 +2934,18 @@ el("vault-form").addEventListener("submit", async (e) => {
   el("vault-passphrase-input").value = "";
   recordActivity("Vault unlocked", "", "Session started", "success");
   showScreen("app");
+  renderProfile();
   state.page = state.prefs.defaultLanding || "dashboard";
   document.querySelectorAll(".nav-item[data-page]").forEach((b) => {
     b.classList.toggle("active", b.dataset.page === state.page);
   });
   resetAutoLockTimer();
-  await refreshAll();
+  try {
+    await refreshAll();
+  } catch (err) {
+    showToast(err.message || "Could not load workspace.", "error");
+    renderCurrentPage();
+  }
 });
 
 // Sidebar & Topbar Controls
