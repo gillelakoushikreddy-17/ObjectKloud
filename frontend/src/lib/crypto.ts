@@ -8,6 +8,8 @@
  * - Frame: ciphertext || 16-byte GCM authentication tag
  */
 
+import type { EncryptionMetadata } from "../types";
+
 export const ALGORITHM_AES_256_GCM_CHUNKED = "AES-256-GCM-CHUNKED-V1";
 export const KDF_PBKDF2_SHA256 = "PBKDF2-SHA256";
 export const DEFAULT_CHUNK_SIZE_BYTES = 1024 * 1024;
@@ -17,7 +19,14 @@ export const GCM_TAG_BYTES = 16;
 
 const encoder = new TextEncoder();
 
-export function bytesToHex(bytes) {
+export interface EncryptionEnvelope {
+  cryptoKey: CryptoKey;
+  noncePrefix: Uint8Array;
+  chunkSize: number;
+  metadata: EncryptionMetadata;
+}
+
+export function bytesToHex(bytes: Uint8Array): string {
   let out = "";
   for (let i = 0; i < bytes.length; i += 1) {
     out += bytes[i].toString(16).padStart(2, "0");
@@ -25,7 +34,7 @@ export function bytesToHex(bytes) {
   return out;
 }
 
-export function hexToBytes(hex) {
+export function hexToBytes(hex: string): Uint8Array {
   if (typeof hex !== "string" || hex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(hex)) {
     throw new Error("Invalid hex encoding in encryption metadata.");
   }
@@ -36,7 +45,7 @@ export function hexToBytes(hex) {
   return bytes;
 }
 
-function buildChunkNonce(noncePrefix, chunkIndex) {
+function buildChunkNonce(noncePrefix: Uint8Array, chunkIndex: number): Uint8Array<ArrayBuffer> {
   const nonce = new Uint8Array(12);
   nonce.set(noncePrefix, 0);
   const view = new DataView(nonce.buffer);
@@ -44,7 +53,7 @@ function buildChunkNonce(noncePrefix, chunkIndex) {
   return nonce;
 }
 
-function buildChunkAad(chunkIndex, isLast) {
+function buildChunkAad(chunkIndex: number, isLast: boolean): Uint8Array<ArrayBuffer> {
   const aad = new Uint8Array(5);
   const view = new DataView(aad.buffer);
   view.setUint32(0, chunkIndex, false);
@@ -52,7 +61,10 @@ function buildChunkAad(chunkIndex, isLast) {
   return aad;
 }
 
-export function encryptedSizeForPlaintext(plaintextSize, chunkSize = DEFAULT_CHUNK_SIZE_BYTES) {
+export function encryptedSizeForPlaintext(
+  plaintextSize: number,
+  chunkSize: number = DEFAULT_CHUNK_SIZE_BYTES
+): number {
   if (plaintextSize === 0) {
     return GCM_TAG_BYTES;
   }
@@ -61,10 +73,10 @@ export function encryptedSizeForPlaintext(plaintextSize, chunkSize = DEFAULT_CHU
 }
 
 export async function deriveAesKeyFromPassphrase(
-  passphrase,
-  salt,
-  iterations = DEFAULT_PBKDF2_ITERATIONS
-) {
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number = DEFAULT_PBKDF2_ITERATIONS
+): Promise<CryptoKey> {
   if (!passphrase) {
     throw new Error("Passphrase must not be empty.");
   }
@@ -78,7 +90,7 @@ export async function deriveAesKeyFromPassphrase(
   return crypto.subtle.deriveKey(
     {
       name: "PBKDF2",
-      salt,
+      salt: new Uint8Array(salt),
       iterations,
       hash: "SHA-256",
     },
@@ -93,10 +105,10 @@ export async function deriveAesKeyFromPassphrase(
  * Create a fresh client-side encryption envelope. Secret key material never leaves the browser.
  */
 export async function createEncryptionEnvelope(
-  passphrase,
-  chunkSize = DEFAULT_CHUNK_SIZE_BYTES,
-  iterations = DEFAULT_PBKDF2_ITERATIONS
-) {
+  passphrase: string,
+  chunkSize: number = DEFAULT_CHUNK_SIZE_BYTES,
+  iterations: number = DEFAULT_PBKDF2_ITERATIONS
+): Promise<EncryptionEnvelope> {
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const noncePrefix = crypto.getRandomValues(new Uint8Array(GCM_NONCE_PREFIX_BYTES));
   const cryptoKey = await deriveAesKeyFromPassphrase(passphrase, salt, iterations);
@@ -116,7 +128,10 @@ export async function createEncryptionEnvelope(
   };
 }
 
-export async function envelopeFromServerMetadata(metadata, passphrase) {
+export async function envelopeFromServerMetadata(
+  metadata: EncryptionMetadata,
+  passphrase: string
+): Promise<EncryptionEnvelope> {
   if (!metadata || metadata.algorithm !== ALGORITHM_AES_256_GCM_CHUNKED) {
     throw new Error(`Unsupported encryption algorithm: ${metadata?.algorithm}`);
   }
@@ -147,7 +162,10 @@ export async function envelopeFromServerMetadata(metadata, passphrase) {
 /**
  * Encrypt a browser File/Blob in chunks and yield encrypted Uint8Array frames.
  */
-export async function* encryptBlobChunks(blob, envelope) {
+export async function* encryptBlobChunks(
+  blob: Blob,
+  envelope: EncryptionEnvelope
+): AsyncGenerator<Uint8Array<ArrayBuffer>, void, unknown> {
   const totalSize = blob.size;
   if (totalSize === 0) {
     const encrypted = await crypto.subtle.encrypt(
@@ -189,17 +207,20 @@ export async function* encryptBlobChunks(blob, envelope) {
 /**
  * Decrypt a streaming fetch Response body using strict '>' re-framing to authenticate EOF.
  */
-export async function decryptResponseToBlob(response, metadata, passphrase, mimeType) {
+export async function decryptResponseToBlob(
+  response: Response,
+  metadata: EncryptionMetadata,
+  passphrase: string,
+  mimeType?: string
+): Promise<Blob> {
   const envelope = await envelopeFromServerMetadata(metadata, passphrase);
   const frameSize = envelope.chunkSize + GCM_TAG_BYTES;
-  const plainParts = [];
+  const plainParts: Uint8Array<ArrayBuffer>[] = [];
   let pending = new Uint8Array(0);
   let chunkIndex = 0;
 
-  const appendBytes = (incoming) => {
-    if (!incoming.length) {
-      return;
-    }
+  const appendBytes = (incoming: Uint8Array) => {
+    if (!incoming.length) return;
     const merged = new Uint8Array(pending.length + incoming.length);
     merged.set(pending, 0);
     merged.set(incoming, pending.length);
@@ -212,10 +233,9 @@ export async function decryptResponseToBlob(response, metadata, passphrase, mime
   const reader = response.body.getReader();
   while (true) {
     const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-    appendBytes(value);
+    if (done) break;
+    if (value) appendBytes(value);
+
     while (pending.length > frameSize) {
       const frame = pending.slice(0, frameSize);
       pending = pending.slice(frameSize);

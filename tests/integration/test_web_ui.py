@@ -1,6 +1,9 @@
-"""Integration tests for the Web Drive UI, static assets, and WebCrypto protocol parity."""
+"""Integration tests for the React Web Drive UI, static assets, and WebCrypto protocol parity."""
 
 from __future__ import annotations
+
+import re
+from pathlib import Path
 
 import httpx
 import pytest
@@ -15,10 +18,13 @@ from objectkloud_sdk.crypto import (
     KDF_PBKDF2_SHA256,
 )
 
+REPO_ROOT = Path(__file__).resolve().parents[2]
+CRYPTO_TS = REPO_ROOT / "frontend" / "src" / "lib" / "crypto.ts"
+
 
 @pytest.mark.anyio
 async def test_web_drive_routes_and_static_assets(client: httpx.AsyncClient) -> None:
-    """Verify /, /drive, and /static/* serve cleanly with security headers."""
+    """Verify /, /drive, and /static/assets/* serve cleanly with security headers."""
     for route in ("/", "/drive"):
         resp = await client.get(route)
         assert resp.status_code == 200
@@ -26,46 +32,28 @@ async def test_web_drive_routes_and_static_assets(client: httpx.AsyncClient) -> 
         assert resp.headers["x-content-type-options"] == "nosniff"
         assert resp.headers["referrer-policy"] == "no-referrer"
         assert 'content="/api/v1"' in resp.text
-        assert "/static/app.js" in resp.text
-        assert 'id="vault-view"' in resp.text
-        assert 'id="verify-view"' in resp.text
-        assert 'id="auth-email"' in resp.text
-        assert 'id="bucket-visibility-pill"' in resp.text
-        assert "<button" in resp.text and 'id="bucket-visibility-pill"' in resp.text
-        assert 'id="lightbox-modal"' in resp.text
-        assert 'id="settings-modal"' in resp.text
-        assert 'id="btn-open-settings"' in resp.text
-        assert 'id="settings-panel-account"' in resp.text
-        assert 'id="settings-panel-security"' in resp.text
-        assert 'id="settings-panel-storage"' in resp.text
-        assert 'id="settings-panel-appearance"' in resp.text
-        assert 'id="settings-panel-api"' in resp.text
-        assert 'id="settings-panel-admin"' in resp.text
-        assert 'id="btn-open-storage" class="nav-item hidden"' in resp.text
-        assert "upload-passphrase" not in resp.text
+        assert 'id="root"' in resp.text
 
-    css = await client.get("/static/styles.css")
-    assert css.status_code == 200
-    assert "text/css" in css.headers["content-type"]
+        js_match = re.search(r'src="(/static/assets/[^"]+\.js)"', resp.text)
+        css_match = re.search(r'href="(/static/assets/[^"]+\.css)"', resp.text)
+        assert js_match is not None
+        assert css_match is not None
 
-    app_js = await client.get("/static/app.js")
-    assert app_js.status_code == 200
-    assert "javascript" in app_js.headers["content-type"]
+        js_resp = await client.get(js_match.group(1))
+        assert js_resp.status_code == 200
+        assert "javascript" in js_resp.headers["content-type"]
 
-    prefs_js = await client.get("/static/prefs.js")
-    assert prefs_js.status_code == 200
-    assert "javascript" in prefs_js.headers["content-type"]
-
-    crypto_js = await client.get("/static/crypto.js")
-    assert crypto_js.status_code == 200
-    assert "javascript" in crypto_js.headers["content-type"]
+        css_resp = await client.get(css_match.group(1))
+        assert css_resp.status_code == 200
+        assert "text/css" in css_resp.headers["content-type"]
 
     # Verify browser WebCrypto parameters stay aligned with Python SDK crypto constants.
-    assert ALGORITHM_AES_256_GCM_CHUNKED in crypto_js.text
-    assert KDF_PBKDF2_SHA256 in crypto_js.text
-    assert str(DEFAULT_PBKDF2_ITERATIONS) in crypto_js.text
-    assert f"GCM_NONCE_PREFIX_BYTES = {GCM_NONCE_PREFIX_BYTES}" in crypto_js.text
-    assert f"GCM_TAG_BYTES = {GCM_TAG_BYTES}" in crypto_js.text
+    crypto_src = CRYPTO_TS.read_text(encoding="utf-8")
+    assert ALGORITHM_AES_256_GCM_CHUNKED in crypto_src
+    assert KDF_PBKDF2_SHA256 in crypto_src
+    assert str(DEFAULT_PBKDF2_ITERATIONS) in crypto_src
+    assert f"GCM_NONCE_PREFIX_BYTES = {GCM_NONCE_PREFIX_BYTES}" in crypto_src
+    assert f"GCM_TAG_BYTES = {GCM_TAG_BYTES}" in crypto_src
 
 
 @pytest.mark.anyio

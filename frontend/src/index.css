@@ -1,0 +1,133 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+    --accent-500: #6366f1;
+    --accent-600: #4f46e5;
+    --accent-400: #818cf8;
+    --accent-soft: rgba(99, 102, 241, 0.14);
+  }
+
+  :root[data-accent="indigo"] {
+    --accent-400: #818cf8;
+    --accent-500: #6366f1;
+    --accent-600: #4f46e5;
+    --accent-soft: rgba(99, 102, 241, 0.14);
+  }
+  :root[data-accent="violet"] {
+    --accent-400: #a78bfa;
+    --accent-500: #8b5cf6;
+    --accent-600: #7c3aed;
+    --accent-soft: rgba(139, 92, 246, 0.14);
+  }
+  :root[data-accent="emerald"] {
+    --accent-400: #34d399;
+    --accent-500: #10b981;
+    --accent-600: #059669;
+    --accent-soft: rgba(16, 185, 129, 0.14);
+  }
+  :root[data-accent="blue"] {
+    --accent-400: #60a5fa;
+    --accent-500: #3b82f6;
+    --accent-600: #2563eb;
+    --accent-soft: rgba(59, 130, 246, 0.14);
+  }
+  :root[data-accent="amber"] {
+    --accent-400: #fbbf24;
+    --accent-500: #f59e0b;
+    --accent-600: #d97706;
+    --accent-soft: rgba(245, 158, 11, 0.14);
+  }
+
+  /* Apply selected accent dynamically across indigo utility classes */
+  .bg-indigo-600,
+  .bg-indigo-500 {
+    background-color: var(--accent-600) !important;
+  }
+  .hover\:bg-indigo-500:hover {
+    background-color: var(--accent-500) !important;
+  }
+  .from-indigo-600 {
+    --tw-gradient-from: var(--accent-600) !important;
+  }
+  .from-indigo-500 {
+    --tw-gradient-from: var(--accent-500) !important;
+  }
+  .text-indigo-400,
+  .text-indigo-500,
+  .text-indigo-600 {
+    color: var(--accent-500) !important;
+  }
+  .dark .text-indigo-300,
+  .dark .text-indigo-400 {
+    color: var(--accent-400) !important;
+  }
+  .bg-indigo-50,
+  .dark .bg-indigo-500\/15 {
+    background-color: var(--accent-soft) !important;
+  }
+  .border-indigo-500 {
+    border-color: var(--accent-500) !important;
+  }
+  .focus\:border-indigo-500:focus {
+    border-color: var(--accent-500) !important;
+  }
+  .ring-indigo-500 {
+    --tw-ring-color: var(--accent-500) !important;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    overflow-x: hidden;
+  }
+
+  /* Prevent iOS Safari auto-zoom on form input focus */
+  @media (max-width: 639px) {
+    input,
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  /* Keep browser autofill consistent with dark mode */
+  .dark input:-webkit-autofill,
+  .dark input:-webkit-autofill:hover,
+  .dark input:-webkit-autofill:focus,
+  .dark input:-webkit-autofill:active {
+    -webkit-text-fill-color: #f4f4f5;
+    -webkit-box-shadow: 0 0 0px 1000px #09090b inset;
+    transition: background-color 5000s ease-in-out 0s;
+    caret-color: #f4f4f5;
+  }
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.22);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.4);
+}
