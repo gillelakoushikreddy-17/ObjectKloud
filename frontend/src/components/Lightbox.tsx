@@ -158,7 +158,7 @@ export const Lightbox: React.FC<LightboxProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-zinc-950/95 text-zinc-100 backdrop-blur-md">
+    <div className="anim-fade-in fixed inset-0 z-50 flex flex-col bg-zinc-950/95 text-zinc-100 backdrop-blur-md">
       {/* Top Bar */}
       <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 px-3 sm:px-4">
         <div className="flex min-w-0 items-center gap-2 sm:gap-3">
@@ -249,9 +249,10 @@ export const Lightbox: React.FC<LightboxProps> = ({
             </div>
           ) : preview?.mime.startsWith("image/") ? (
             <img
+              key={preview.url}
               src={preview.url}
               alt={objectKey}
-              className="max-h-full max-w-full rounded-lg object-contain shadow-2xl"
+              className="anim-scale-in max-h-full max-w-full rounded-lg object-contain shadow-2xl"
             />
           ) : preview?.mime.startsWith("video/") ? (
             <video
@@ -301,7 +302,7 @@ export const Lightbox: React.FC<LightboxProps> = ({
 
         {/* Collapsible Info Panel (bottom sheet on mobile, right drawer on desktop) */}
         {showInfo && (
-          <aside className="fixed inset-x-0 bottom-0 z-20 max-h-[65dvh] shrink-0 overflow-y-auto rounded-t-2xl border-t border-zinc-800 bg-zinc-900 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-xs shadow-2xl md:static md:w-80 md:max-h-none md:rounded-none md:border-l md:border-t-0">
+          <aside className="anim-info-drawer fixed inset-x-0 bottom-0 z-20 max-h-[65dvh] shrink-0 overflow-y-auto rounded-t-2xl border-t border-zinc-800 bg-zinc-900 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] text-xs shadow-2xl md:static md:w-80 md:max-h-none md:rounded-none md:border-l md:border-t-0">
             <div className="mb-4 flex items-center justify-between">
               <h4 className="text-sm font-semibold">File Details</h4>
               <button

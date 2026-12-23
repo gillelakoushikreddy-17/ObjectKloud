@@ -563,7 +563,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                         e.preventDefault();
                         setContextMenu({ x: e.clientX, y: e.clientY, obj, bucket: b });
                       }}
-                      className={`group relative aspect-square cursor-pointer overflow-hidden transition ${
+                      className={`card-spring group relative aspect-square cursor-pointer overflow-hidden ${
                         mode === "photos" ? "rounded-lg" : "rounded-xl border"
                       } ${
                         isSelected
@@ -577,7 +577,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                         <img
                           src={preview.url}
                           alt={obj.key}
-                          className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                          className="anim-fade-in h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
                         />
                       ) : (
                         <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
@@ -622,8 +622,8 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                           className="rounded p-0.5 text-white/90 hover:text-amber-300"
                         >
                           <Star
-                            className={`h-4 w-4 ${
-                              isStarred ? "fill-amber-400 text-amber-400" : ""
+                            className={`h-4 w-4 transition ${
+                              isStarred ? "anim-star-burst fill-amber-400 text-amber-400" : ""
                             }`}
                           />
                         </button>
@@ -759,7 +759,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
 
       {/* Bulk Selection Bar */}
       {selectedKeys.size > 0 && (
-        <div className="fixed bottom-20 left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-2 rounded-full border border-zinc-200 bg-white/95 px-4 py-2 text-xs shadow-2xl backdrop-blur-md dark:border-zinc-700 dark:bg-zinc-900/95 sm:bottom-5 sm:w-auto sm:justify-center sm:gap-3">
+        <div className="anim-slide-up fixed bottom-20 left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-2 rounded-full border border-zinc-200 bg-white/95 px-4 py-2 text-xs shadow-2xl backdrop-blur-md dark:border-zinc-700 dark:bg-zinc-900/95 sm:bottom-5 sm:w-auto sm:justify-center sm:gap-3">
           <span className="font-semibold">{selectedKeys.size} selected</span>
           <button
             type="button"
@@ -794,7 +794,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
       {contextMenu && (
         <div
           style={{ top: contextMenu.y, left: contextMenu.x }}
-          className="fixed z-50 w-48 rounded-xl border border-zinc-200 bg-white p-1.5 text-xs shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+          className="anim-pop fixed z-50 w-48 rounded-xl border border-zinc-200 bg-white p-1.5 text-xs shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
           onClick={(e) => e.stopPropagation()}
         >
           <button

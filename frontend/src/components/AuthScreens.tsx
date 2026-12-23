@@ -17,10 +17,10 @@ import { ApiError, apiFetch } from "../lib/api";
 
 const BrandShowcase: React.FC = () => (
   <div className="relative hidden flex-col justify-between overflow-hidden border-r border-zinc-200/80 bg-zinc-950 p-10 text-zinc-100 dark:border-white/[0.06] lg:flex lg:w-[52%]">
-    {/* Subtle Linear dot-grid + ambient glow */}
+    {/* Subtle Linear dot-grid + drifting ambient aurora glow */}
     <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] opacity-40" />
-    <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/20 blur-[110px]" />
-    <div className="pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-emerald-500/15 blur-[110px]" />
+    <div className="anim-aurora-1 pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/25 blur-[110px]" />
+    <div className="anim-aurora-2 pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-emerald-500/20 blur-[110px]" />
 
     <div className="relative flex items-center gap-2.5">
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
@@ -33,35 +33,35 @@ const BrandShowcase: React.FC = () => (
     </div>
 
     <div className="relative max-w-lg space-y-6">
-      <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
-        <ShieldCheck className="h-3.5 w-3.5" />
+      <div className="anim-fade-up inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
+        <span className="anim-vault-pulse h-1.5 w-1.5 rounded-full bg-emerald-400" />
         End-to-end client-side encrypted storage
       </div>
-      <h2 className="text-4xl font-semibold leading-[1.12] tracking-tight text-white">
+      <h2 className="anim-fade-up anim-delay-1 text-4xl font-semibold leading-[1.12] tracking-tight text-white">
         Your private cloud.
         <br />
-        <span className="bg-gradient-to-r from-indigo-400 via-violet-300 to-emerald-300 bg-clip-text text-transparent">
+        <span className="anim-gradient-text bg-gradient-to-r from-indigo-400 via-fuchsia-300 to-emerald-300 bg-clip-text text-transparent">
           Unreadable to us.
         </span>
       </h2>
-      <p className="text-sm leading-relaxed text-zinc-400">
+      <p className="anim-fade-up anim-delay-2 text-sm leading-relaxed text-zinc-400">
         Every photo, video, and document is encrypted in your browser before a single byte touches
         the network. Fast, dense, keyboard-first file management meets a private photo gallery.
       </p>
 
-      {/* Encryption pipeline visual */}
+      {/* Floating bouncy encryption pipeline cards */}
       <div className="grid grid-cols-3 gap-2.5 pt-2">
-        <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 backdrop-blur-sm">
+        <div className="card-spring anim-float rounded-xl border border-white/[0.1] bg-white/[0.04] p-3.5 backdrop-blur-sm hover:border-indigo-400/50">
           <FileKey2 className="mb-2 h-4 w-4 text-indigo-400" />
           <div className="text-xs font-medium text-zinc-100">PBKDF2-SHA256</div>
           <div className="mt-0.5 font-mono text-[10px] text-zinc-500">200,000 rounds</div>
         </div>
-        <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 backdrop-blur-sm">
+        <div className="card-spring anim-float-reverse rounded-xl border border-white/[0.1] bg-white/[0.04] p-3.5 backdrop-blur-sm hover:border-violet-400/50">
           <Cpu className="mb-2 h-4 w-4 text-violet-400" />
           <div className="text-xs font-medium text-zinc-100">AES-256-GCM</div>
           <div className="mt-0.5 font-mono text-[10px] text-zinc-500">128-bit auth tag</div>
         </div>
-        <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3.5 backdrop-blur-sm">
+        <div className="card-spring anim-float rounded-xl border border-white/[0.1] bg-white/[0.04] p-3.5 backdrop-blur-sm hover:border-emerald-400/50" style={{ animationDelay: "0.9s" }}>
           <Sparkles className="mb-2 h-4 w-4 text-emerald-400" />
           <div className="text-xs font-medium text-zinc-100">RAM-Only Keys</div>
           <div className="mt-0.5 font-mono text-[10px] text-zinc-500">Never persisted</div>
@@ -164,7 +164,7 @@ export const AuthScreen: React.FC = () => {
       <BrandShowcase />
 
       <div className="relative flex flex-1 items-center justify-center p-5 sm:p-6">
-        <div className="w-full max-w-[390px]">
+        <div className="anim-fade-up w-full max-w-[390px]">
           <div className="mb-7 lg:hidden">
             <div className="flex items-center gap-2.5">
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
@@ -185,16 +185,21 @@ export const AuthScreen: React.FC = () => {
             </p>
           </div>
 
-          <div className="mb-5 grid grid-cols-2 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-white/[0.06] dark:bg-white/[0.04]">
+          <div className="relative mb-5 grid grid-cols-2 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-white/[0.06] dark:bg-white/[0.04]">
+            <div
+              className={`pointer-events-none absolute inset-y-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-zinc-800 ${
+                mode === "register" ? "translate-x-[calc(100%+4px)]" : "translate-x-1"
+              }`}
+            />
             <button
               type="button"
               onClick={() => {
                 setMode("login");
                 setShowTotp(false);
               }}
-              className={`rounded-lg py-1.5 text-xs font-medium transition ${
+              className={`relative z-10 rounded-lg py-1.5 text-xs font-medium transition ${
                 mode === "login"
-                  ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white"
+                  ? "text-zinc-900 dark:text-white"
                   : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
               }`}
             >
@@ -206,9 +211,9 @@ export const AuthScreen: React.FC = () => {
                 setMode("register");
                 setShowTotp(false);
               }}
-              className={`rounded-lg py-1.5 text-xs font-medium transition ${
+              className={`relative z-10 rounded-lg py-1.5 text-xs font-medium transition ${
                 mode === "register"
-                  ? "bg-white text-zinc-900 shadow-sm dark:bg-zinc-800 dark:text-white"
+                  ? "text-zinc-900 dark:text-white"
                   : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
               }`}
             >
@@ -311,7 +316,7 @@ export const AuthScreen: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/20 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
+              className="btn-sheen flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
             >
               <span>{loading ? "Please wait…" : mode === "login" ? "Continue" : "Create account"}</span>
               <ArrowRight className="h-4 w-4" />
@@ -400,7 +405,7 @@ export const VerifyEmailScreen: React.FC = () => {
     <div className="flex min-h-dvh w-full bg-zinc-50 dark:bg-[#0A0A0C]">
       <BrandShowcase />
       <div className="flex flex-1 items-center justify-center p-5 sm:p-6">
-        <div className="w-full max-w-[390px]">
+        <div className="anim-fade-up w-full max-w-[390px]">
           <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-500 ring-1 ring-indigo-500/25">
             <Mail className="h-5 w-5" />
           </div>
@@ -530,7 +535,7 @@ export const VaultUnlockScreen: React.FC = () => {
     <div className="flex min-h-dvh w-full bg-zinc-50 dark:bg-[#0A0A0C]">
       <BrandShowcase />
       <div className="flex flex-1 items-center justify-center p-5 sm:p-6">
-        <div className="w-full max-w-[400px]">
+        <div className="anim-fade-up w-full max-w-[400px]">
           <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 ring-1 ring-emerald-500/25">
             <Lock className="h-5 w-5" />
           </div>
@@ -584,7 +589,7 @@ export const VaultUnlockScreen: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-emerald-500/20 transition hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50"
+              className="btn-sheen w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-emerald-500/25 transition hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50"
             >
               {loading ? "Opening workspace…" : "Unlock & Open Workspace"}
             </button>
