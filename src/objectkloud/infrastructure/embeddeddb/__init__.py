@@ -34,6 +34,18 @@ from objectkloud.infrastructure.embeddeddb.sequences import (
     SEQUENCES_TREE,
     EmbeddedDBSequenceAllocator,
 )
+from objectkloud.infrastructure.embeddeddb.session_repository import (
+    SESSION_NAMESPACE,
+    SESSIONS_TREE,
+    USER_SESSIONS_TREE,
+    EmbeddedDBSessionRepository,
+)
+from objectkloud.infrastructure.embeddeddb.share_repository import (
+    OWNER_SHARES_TREE,
+    SHARE_NAMESPACE,
+    SHARES_TREE,
+    EmbeddedDBShareRepository,
+)
 from objectkloud.infrastructure.embeddeddb.user_repository import (
     USER_NAMESPACE,
     USERS_TREE,
@@ -52,16 +64,24 @@ __all__ = [
     "OBJECTS_TREE",
     "OBJECT_NAMESPACE",
     "OWNER_BUCKETS_TREE",
+    "OWNER_SHARES_TREE",
     "SEQUENCES_TREE",
+    "SESSIONS_TREE",
+    "SESSION_NAMESPACE",
+    "SHARES_TREE",
+    "SHARE_NAMESPACE",
     "STRING_TO_ID_TREE",
     "USERS_TREE",
     "USER_NAMESPACE",
+    "USER_SESSIONS_TREE",
     "EmbeddedDBBucketRepository",
     "EmbeddedDBIdentifierIndex",
     "EmbeddedDBManager",
     "EmbeddedDBMultipartRepository",
     "EmbeddedDBObjectRepository",
     "EmbeddedDBSequenceAllocator",
+    "EmbeddedDBSessionRepository",
+    "EmbeddedDBShareRepository",
     "EmbeddedDBUserRepository",
     "bucket_key_for",
     "decode_json",

@@ -206,6 +206,9 @@ export async function decryptResponseToBlob(response, metadata, passphrase, mime
     pending = merged;
   };
 
+  if (!response.body) {
+    throw new Error("Response body is empty.");
+  }
   const reader = response.body.getReader();
   while (true) {
     const { done, value } = await reader.read();

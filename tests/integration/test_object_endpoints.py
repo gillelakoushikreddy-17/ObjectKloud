@@ -214,6 +214,7 @@ async def test_upload_enforces_max_size_and_user_quota_without_leaking_metadata(
         secret_key="a9f3e7b1c5d28406e1a3b5c7d9f02468a9f3e7b1c5d28406e1a3b5c7d9f02468",
         default_storage_quota_mb=1,
         max_upload_size_mb=1,
+        require_email_verification=False,
         embeddeddb_path=tmp_path / "db",
         storage_path=tmp_path / "segments",
     )
@@ -261,3 +262,12 @@ async def test_upload_enforces_max_size_and_user_quota_without_leaking_metadata(
         )
         assert quota_fail.status_code == 507
         assert quota_fail.json()["error"]["code"] == "quota_exceeded"
+
+        # Crafted unsafe Content-Type header is sanitized to application/octet-stream (BUG-003).
+        bad_ct = await client.put(
+            "/api/v1/buckets/box/objects/safe-ct.bin",
+            headers={**headers, "Content-Type": "<img src=x onerror=alert(1)>"},
+            content=b"abc",
+        )
+        assert bad_ct.status_code == 201
+        assert bad_ct.json()["content_type"] == "application/octet-stream"

@@ -13,6 +13,17 @@ from objectkloud.infrastructure.embeddeddb.manager import EmbeddedDBManager
 
 USERS_TREE = "users"
 USER_NAMESPACE = "users"
+USER_EMAIL_NAMESPACE = "user_emails"
+
+
+def _serialize_dt(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
+def _deserialize_dt(raw: Any) -> datetime | None:
+    if not raw:
+        return None
+    return datetime.fromisoformat(str(raw))
 
 
 def _serialize_user(user: User) -> bytes:
@@ -25,6 +36,19 @@ def _serialize_user(user: User) -> bytes:
             "used_bytes": user.used_bytes,
             "created_at": user.created_at.isoformat(),
             "is_active": user.is_active,
+            "email": user.email,
+            "email_verified": user.email_verified,
+            "verification_code_hash": user.verification_code_hash,
+            "verification_expires_at": _serialize_dt(user.verification_expires_at),
+            "verification_attempts": user.verification_attempts,
+            "verification_sent_at": _serialize_dt(user.verification_sent_at),
+            "token_version": user.token_version,
+            "pending_email": user.pending_email,
+            "pending_email_code_hash": user.pending_email_code_hash,
+            "pending_email_expires_at": _serialize_dt(user.pending_email_expires_at),
+            "pending_email_attempts": user.pending_email_attempts,
+            "totp_secret": user.totp_secret,
+            "totp_enabled": user.totp_enabled,
         }
     )
 
@@ -39,6 +63,23 @@ def _deserialize_user(raw: bytes) -> User:
         used_bytes=int(data["used_bytes"]),
         created_at=datetime.fromisoformat(str(data["created_at"])),
         is_active=bool(data.get("is_active", True)),
+        email=str(data.get("email", "")),
+        email_verified=bool(data.get("email_verified", True)),
+        verification_code_hash=(
+            str(data["verification_code_hash"]) if data.get("verification_code_hash") else None
+        ),
+        verification_expires_at=_deserialize_dt(data.get("verification_expires_at")),
+        verification_attempts=int(data.get("verification_attempts", 0)),
+        verification_sent_at=_deserialize_dt(data.get("verification_sent_at")),
+        token_version=int(data.get("token_version", 0)),
+        pending_email=str(data["pending_email"]) if data.get("pending_email") else None,
+        pending_email_code_hash=(
+            str(data["pending_email_code_hash"]) if data.get("pending_email_code_hash") else None
+        ),
+        pending_email_expires_at=_deserialize_dt(data.get("pending_email_expires_at")),
+        pending_email_attempts=int(data.get("pending_email_attempts", 0)),
+        totp_secret=str(data["totp_secret"]) if data.get("totp_secret") else None,
+        totp_enabled=bool(data.get("totp_enabled", False)),
     )
 
 
@@ -72,6 +113,16 @@ class EmbeddedDBUserRepository:
             return None
         return self.get_by_id(user_id)
 
+    def get_by_email(self, email: str) -> User | None:
+        """Resolve normalized email via '_string_to_id' and fetch the User record."""
+        normalized = email.strip().lower()
+        if not normalized:
+            return None
+        user_id = self._index.get_id(USER_EMAIL_NAMESPACE, normalized)
+        if user_id is None:
+            return None
+        return self.get_by_id(user_id)
+
     def create_user(
         self,
         *,
@@ -79,12 +130,25 @@ class EmbeddedDBUserRepository:
         password_hash: str,
         quota_bytes: int,
         created_at: datetime,
+        email: str = "",
+        email_verified: bool = True,
+        verification_code_hash: str | None = None,
+        verification_expires_at: datetime | None = None,
+        verification_attempts: int = 0,
+        verification_sent_at: datetime | None = None,
     ) -> User:
-        """Atomically allocate user ID, index username, and store user record."""
+        """Atomically allocate user ID, enforce unique username & email, and store user."""
+        normalized_email = email.strip().lower()
         with self._db_manager.transaction():
             user_id, created = self._index.get_or_create_id(USER_NAMESPACE, username)
             if not created:
                 raise ConflictError(f"Username '{username}' is already registered.")
+
+            if normalized_email:
+                email_existing_id = self._index.get_id(USER_EMAIL_NAMESPACE, normalized_email)
+                if email_existing_id is not None:
+                    raise ConflictError(f"Email '{normalized_email}' is already registered.")
+                self._index.bind_id(USER_EMAIL_NAMESPACE, normalized_email, user_id)
 
             user = User(
                 id=user_id,
@@ -94,10 +158,58 @@ class EmbeddedDBUserRepository:
                 used_bytes=0,
                 created_at=created_at,
                 is_active=True,
+                email=normalized_email,
+                email_verified=email_verified,
+                verification_code_hash=verification_code_hash,
+                verification_expires_at=verification_expires_at,
+                verification_attempts=verification_attempts,
+                verification_sent_at=verification_sent_at,
             )
             users_tree = self._db_manager.get_or_create_tree(self._tree_name)
             users_tree.put(user.id, _serialize_user(user))
             return user
+
+    def update_user(self, user: User) -> User:
+        """Persist updates to an existing User record inside a transaction."""
+        with self._db_manager.transaction():
+            existing = self.get_by_id(user.id)
+            if existing is None:
+                raise NotFoundError(f"User {user.id} not found.")
+            users_tree = self._db_manager.get_or_create_tree(self._tree_name)
+            users_tree.put(user.id, _serialize_user(user))
+            return user
+
+    def swap_user_email(self, *, user_id: int, new_email: str, updated_user: User) -> User:
+        """Atomically release old email index, reserve new_email, and update user."""
+        clean_new = new_email.strip().lower()
+        with self._db_manager.transaction():
+            existing = self.get_by_id(user_id)
+            if existing is None:
+                raise NotFoundError(f"User {user_id} not found.")
+            owner_id = self._index.get_id(USER_EMAIL_NAMESPACE, clean_new)
+            if owner_id is not None and owner_id != user_id:
+                raise ConflictError(f"Email '{clean_new}' is already registered.")
+            if existing.email and existing.email != clean_new:
+                self._index.delete(USER_EMAIL_NAMESPACE, existing.email)
+            if owner_id is None:
+                self._index.bind_id(USER_EMAIL_NAMESPACE, clean_new, user_id)
+            self._db_manager.get_or_create_tree(self._tree_name).put(
+                user_id,
+                _serialize_user(updated_user),
+            )
+            return updated_user
+
+    def delete_user(self, user_id: int) -> None:
+        """Atomically remove user record and release username/email index entries."""
+        with self._db_manager.transaction():
+            existing = self.get_by_id(user_id)
+            if existing is None:
+                raise NotFoundError(f"User {user_id} not found.")
+            users_tree = self._db_manager.get_or_create_tree(self._tree_name)
+            users_tree.delete(user_id)
+            self._index.delete(USER_NAMESPACE, existing.username)
+            if existing.email:
+                self._index.delete(USER_EMAIL_NAMESPACE, existing.email)
 
     def adjust_used_bytes(self, user_id: int, delta_bytes: int) -> User:
         """Atomically check quota and update used_bytes inside a single transaction."""

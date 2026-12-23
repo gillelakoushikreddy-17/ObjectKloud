@@ -77,6 +77,12 @@ class QuotaExceededError(ObjectKloudError):
     default_code = "quota_exceeded"
 
 
+class RateLimitExceededError(ObjectKloudError):
+    """Raised when a client exceeds the configured request rate limit."""
+
+    default_code = "rate_limit_exceeded"
+
+
 class ServiceUnavailableError(ObjectKloudError):
     """Raised when the service or a required subsystem is not ready."""
 

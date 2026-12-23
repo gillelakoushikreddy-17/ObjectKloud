@@ -128,12 +128,13 @@ def test_secret_key_length_and_redaction() -> None:
 
 
 def test_production_environment_constraints() -> None:
-    """Verify production rejects debug=True and insecure/placeholder secret keys."""
+    """Verify production enforces safe debug, secret key, email verification, and SMTP."""
     with pytest.raises(ValidationError, match="debug mode must be disabled"):
         Settings(
             app_env=AppEnvironment.PRODUCTION,
             debug=True,
             secret_key=_STRONG_PROD_KEY,
+            smtp_host="smtp.example.com",
         )
 
     with pytest.raises(ValidationError, match="Insecure or placeholder secret_key"):
@@ -141,12 +142,32 @@ def test_production_environment_constraints() -> None:
             app_env=AppEnvironment.PRODUCTION,
             debug=False,
             secret_key="dev-placeholder-key-that-is-longer-than-thirty-two-chars",
+            smtp_host="smtp.example.com",
+        )
+
+    with pytest.raises(ValidationError, match="require_email_verification must be enabled"):
+        Settings(
+            app_env=AppEnvironment.PRODUCTION,
+            debug=False,
+            secret_key=_STRONG_PROD_KEY,
+            require_email_verification=False,
+            smtp_host="smtp.example.com",
+        )
+
+    with pytest.raises(ValidationError, match="smtp_host must be configured"):
+        Settings(
+            app_env=AppEnvironment.PRODUCTION,
+            debug=False,
+            secret_key=_STRONG_PROD_KEY,
+            smtp_host="",
         )
 
     prod_settings = Settings(
         app_env=AppEnvironment.PRODUCTION,
         debug=False,
         secret_key=_STRONG_PROD_KEY,
+        smtp_host="smtp.example.com",
     )
     assert prod_settings.app_env is AppEnvironment.PRODUCTION
     assert prod_settings.debug is False
+    assert prod_settings.require_email_verification is True

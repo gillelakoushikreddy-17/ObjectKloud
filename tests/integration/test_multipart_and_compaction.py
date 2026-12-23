@@ -203,6 +203,8 @@ async def test_segment_compaction_reclaims_dead_bytes_and_preserves_live_objects
         storage_path=tmp_path / "segments",
         segment_max_size_mb=10,
         compaction_min_dead_ratio=0.25,
+        admin_usernames="compactor",
+        require_email_verification=False,
     )
     app = create_app(settings)
 
@@ -213,6 +215,27 @@ async def test_segment_compaction_reclaims_dead_bytes_and_preserves_live_objects
             base_url="http://testserver",
         ) as client:
             headers = await _auth_headers(client, username="compactor")
+            regular_headers = await _auth_headers(client, username="regular")
+
+            admin_me = await client.get("/api/v1/auth/me", headers=headers)
+            assert admin_me.status_code == 200
+            assert admin_me.json()["is_admin"] is True
+
+            regular_me = await client.get("/api/v1/auth/me", headers=regular_headers)
+            assert regular_me.status_code == 200
+            assert regular_me.json()["is_admin"] is False
+
+            assert (
+                await client.get("/api/v1/system/storage/stats", headers=regular_headers)
+            ).status_code == 403
+            assert (
+                await client.post(
+                    "/api/v1/system/storage/compact",
+                    headers=regular_headers,
+                    json={"force": True},
+                )
+            ).status_code == 403
+
             assert (
                 await client.post(
                     "/api/v1/buckets",
@@ -325,3 +348,31 @@ async def test_segment_compaction_reclaims_dead_bytes_and_preserves_live_objects
             )
             assert mp_download.status_code == 200
             assert mp_download.content == part_live
+
+            # Deleting a bucket with an active multipart upload must fail with 409 (BUG-002).
+            assert (
+                await client.post(
+                    "/api/v1/buckets",
+                    headers=headers,
+                    json={"name": "active-mp-guard"},
+                )
+            ).status_code == 201
+            mp2 = await client.post(
+                "/api/v1/buckets/active-mp-guard/uploads",
+                headers=headers,
+                json={"key": "orphan.bin"},
+            )
+            assert mp2.status_code == 201
+            mp2_id = str(mp2.json()["upload_id"])
+            assert (
+                await client.delete("/api/v1/buckets/active-mp-guard", headers=headers)
+            ).status_code == 409
+            assert (
+                await client.delete(
+                    f"/api/v1/buckets/active-mp-guard/uploads/{mp2_id}",
+                    headers=headers,
+                )
+            ).status_code == 204
+            assert (
+                await client.delete("/api/v1/buckets/active-mp-guard", headers=headers)
+            ).status_code == 204

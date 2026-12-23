@@ -38,6 +38,7 @@ def test_settings(tmp_path: Path) -> Settings:
         secret_key="a9f3e7b1c5d28406e1a3b5c7d9f02468a9f3e7b1c5d28406e1a3b5c7d9f02468",
         access_token_expire_minutes=30,
         default_storage_quota_mb=100,
+        require_email_verification=False,
         embeddeddb_path=tmp_path / "embeddeddb",
         storage_path=tmp_path / "segments",
     )

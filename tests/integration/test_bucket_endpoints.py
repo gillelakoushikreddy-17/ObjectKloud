@@ -106,6 +106,48 @@ async def test_bucket_crud_ownership_visibility_and_non_empty_guard(
     assert bob_get_pub.status_code == 200
     assert bob_get_pub.json()["name"] == "alice-public"
 
+    # Bob cannot toggle Alice's bucket visibility (403 Forbidden).
+    bob_patch = await client.patch(
+        "/api/v1/buckets/alice-public",
+        headers=bob_headers,
+        json={"visibility": "private"},
+    )
+    assert bob_patch.status_code == 403
+
+    # Alice toggles alice-public -> private; Bob immediately loses read access.
+    alice_to_priv = await client.patch(
+        "/api/v1/buckets/alice-public",
+        headers=alice_headers,
+        json={"visibility": "private"},
+    )
+    assert alice_to_priv.status_code == 200
+    assert alice_to_priv.json()["visibility"] == "private"
+
+    assert (
+        await client.get("/api/v1/buckets/alice-public", headers=bob_headers)
+    ).status_code == 403
+
+    # Alice toggles alice-public back -> public_read; Bob regains read access.
+    alice_to_pub = await client.patch(
+        "/api/v1/buckets/alice-public",
+        headers=alice_headers,
+        json={"visibility": "public_read"},
+    )
+    assert alice_to_pub.status_code == 200
+    assert alice_to_pub.json()["visibility"] == "public_read"
+    assert (
+        await client.get("/api/v1/buckets/alice-public", headers=bob_headers)
+    ).status_code == 200
+
+    # Missing bucket returns 404 on PATCH.
+    assert (
+        await client.patch(
+            "/api/v1/buckets/does-not-exist",
+            headers=alice_headers,
+            json={"visibility": "public_read"},
+        )
+    ).status_code == 404
+
     # Bob cannot delete Alice's bucket even if it is public_read (403 Forbidden).
     bob_del_pub = await client.delete("/api/v1/buckets/alice-public", headers=bob_headers)
     assert bob_del_pub.status_code == 403

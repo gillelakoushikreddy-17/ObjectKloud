@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter
 from pydantic import BaseModel, Field
 
-from objectkloud.api.dependencies import CompactionServiceDep, CurrentUserDep
+from objectkloud.api.dependencies import AdminUserDep, CompactionServiceDep
 from objectkloud.application.compaction import CompactionResult, SegmentUsageReport
 
 router = APIRouter(prefix="/system/storage", tags=["Storage"])
@@ -85,7 +85,7 @@ class CompactionResponse(BaseModel):
     description="Inspect live vs. dead segment bytes and compaction eligibility.",
 )
 async def get_storage_stats(
-    _current_user: CurrentUserDep,
+    _admin_user: AdminUserDep,
     compaction_service: CompactionServiceDep,
 ) -> StorageStatsResponse:
     """Return per-segment and aggregated dead-space metrics."""
@@ -106,7 +106,7 @@ async def get_storage_stats(
     description="Copy live objects from fragmented segments and reclaim dead disk bytes.",
 )
 async def compact_storage(
-    _current_user: CurrentUserDep,
+    _admin_user: AdminUserDep,
     compaction_service: CompactionServiceDep,
     payload: CompactionRequest | None = None,
 ) -> CompactionResponse:

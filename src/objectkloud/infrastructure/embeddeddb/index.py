@@ -79,6 +79,21 @@ class EmbeddedDBIdentifierIndex:
             write_bucket(tree, bkey, entries)
             return new_id, True
 
+    def bind_id(self, namespace: str, key: str, identifier: int) -> bool:
+        """Atomically map (namespace, key) to an existing integer ID if unused."""
+        clean_ns, clean_key = self._validate_parts(namespace, key)
+        bkey = self._bucket_key(clean_ns, clean_key)
+
+        with self._db_manager.transaction():
+            tree = self._db_manager.get_or_create_tree(self._tree_name)
+            entries = read_bucket(tree, bkey)
+            for entry in entries:
+                if entry.get("ns") == clean_ns and entry.get("k") == clean_key:
+                    return False
+            entries.append({"ns": clean_ns, "k": clean_key, "id": identifier})
+            write_bucket(tree, bkey, entries)
+            return True
+
     def delete(self, namespace: str, key: str) -> bool:
         """Remove (namespace, key) from the index. Returns True if an entry was removed."""
         clean_ns, clean_key = self._validate_parts(namespace, key)

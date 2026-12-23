@@ -35,7 +35,15 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_reg = sub.add_parser("register", help="Register a new account.")
     p_reg.add_argument("--username", required=True)
+    p_reg.add_argument("--email", default="")
     p_reg.add_argument("--password", required=True)
+
+    p_verify = sub.add_parser("verify-email", help="Verify email with 6-digit OTP code.")
+    p_verify.add_argument("--email", required=True)
+    p_verify.add_argument("--code", required=True)
+
+    p_resend = sub.add_parser("resend-code", help="Resend email verification OTP code.")
+    p_resend.add_argument("--email", required=True)
 
     p_login = sub.add_parser("login", help="Sign in and print a Bearer JWT token.")
     p_login.add_argument("--username", required=True)
@@ -46,6 +54,10 @@ def _build_parser() -> argparse.ArgumentParser:
     p_cb = sub.add_parser("create-bucket", help="Create a new storage bucket.")
     p_cb.add_argument("name")
     p_cb.add_argument("--visibility", choices=("private", "public_read"), default="private")
+
+    p_vis = sub.add_parser("set-visibility", help="Change bucket visibility.")
+    p_vis.add_argument("name")
+    p_vis.add_argument("visibility", choices=("private", "public_read"))
 
     p_ls = sub.add_parser("ls", help="List objects in a bucket.")
     p_ls.add_argument("bucket")
@@ -80,13 +92,19 @@ def _build_parser() -> argparse.ArgumentParser:
 def _dispatch(client: ObjectKloudClient, args: argparse.Namespace) -> Any:
     cmd = str(args.command)
     if cmd == "register":
-        return client.register(args.username, args.password)
+        return client.register(args.username, args.password, email=args.email)
+    if cmd == "verify-email":
+        return client.verify_email(args.email, args.code)
+    if cmd == "resend-code":
+        return client.resend_verification(args.email)
     if cmd == "login":
         return client.login(args.username, args.password)
     if cmd == "buckets":
         return {"buckets": client.list_buckets()}
     if cmd == "create-bucket":
         return client.create_bucket(args.name, visibility=args.visibility)
+    if cmd == "set-visibility":
+        return client.update_bucket_visibility(args.name, args.visibility)
     if cmd == "ls":
         return client.list_objects(args.bucket, prefix=args.prefix, limit=args.limit)
     if cmd == "upload":

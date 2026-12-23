@@ -69,3 +69,18 @@ def test_jwt_token_service_rejects_expired_tokens(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(time, "time", lambda: now + 61.0)
     with pytest.raises(AuthenticationError, match="expired"):
         service.verify_access_token(token)
+
+
+def test_jwt_token_service_rejects_non_positive_user_id_and_bad_tv() -> None:
+    """Verify malformed sub <= 0 and negative token_version claims are rejected."""
+    service = JWTTokenService(
+        secret_key="e5b8d6f1c4a298701e3b5d7f9a2c4e6b8d0f2a4c6e8b0d2f4a6c8e0b2d4f6a8c",
+        ttl_seconds=300,
+    )
+    bad_sub = service.create_access_token(user_id=0, username="zero")
+    with pytest.raises(AuthenticationError, match="subject"):
+        service.verify_access_token(bad_sub)
+
+    bad_tv = service.create_access_token(user_id=1, username="neg", token_version=-1)
+    with pytest.raises(AuthenticationError, match="version"):
+        service.verify_access_token(bad_tv)

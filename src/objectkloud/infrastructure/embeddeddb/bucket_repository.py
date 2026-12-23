@@ -162,6 +162,17 @@ class EmbeddedDBBucketRepository:
             ]
             self._write_owner_bucket_ids(bucket.owner_id, remaining_ids)
 
+    def update_visibility(self, bucket_id: int, visibility: BucketVisibility) -> Bucket:
+        """Atomically update bucket visibility inside a transaction."""
+        with self._db_manager.transaction():
+            bucket = self.get_by_id(bucket_id)
+            if bucket is None:
+                raise NotFoundError(f"Bucket {bucket_id} not found.")
+            updated = bucket.with_visibility(visibility)
+            buckets_tree = self._db_manager.get_or_create_tree(self._tree_name)
+            buckets_tree.put(updated.id, _serialize_bucket(updated))
+            return updated
+
     def adjust_stats(
         self,
         bucket_id: int,

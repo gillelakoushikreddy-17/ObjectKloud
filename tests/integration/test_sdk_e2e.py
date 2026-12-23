@@ -23,6 +23,8 @@ def _make_settings(tmp_path: Path) -> Settings:
         embeddeddb_path=tmp_path / "db",
         storage_path=tmp_path / "segments",
         segment_max_size_mb=10,
+        admin_usernames="zk-user",
+        require_email_verification=False,
     )
 
 

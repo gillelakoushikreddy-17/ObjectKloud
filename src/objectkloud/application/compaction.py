@@ -303,6 +303,17 @@ class CompactionService:
                     updates=part_updates
                 )
 
+                # Safety guard: verify no concurrent multipart completion promoted
+                # an old-segment pointer into a live object before unlinking old_seg.
+                post_live = self._collect_live_index()
+                if post_live.objects_by_seg.get(seg.segment_id) or post_live.parts_by_seg.get(
+                    seg.segment_id
+                ):
+                    compacted_segments += 1
+                    rewritten_bytes += copied_bytes
+                    new_segment_ids.append(new_seg_id)
+                    continue
+
                 reclaimed = self._segment_storage.delete_segment(seg.segment_id)
                 deleted_old = True
                 compacted_segments += 1

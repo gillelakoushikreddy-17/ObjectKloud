@@ -57,6 +57,10 @@ class Bucket:
                 details={"bucket": self.name, "object_count": self.object_count},
             )
 
+    def with_visibility(self, visibility: BucketVisibility) -> Bucket:
+        """Return an updated Bucket with a new access visibility."""
+        return replace(self, visibility=visibility)
+
     def with_object_delta(self, *, count_delta: int, bytes_delta: int) -> Bucket:
         """Return an updated Bucket after adding or removing objects."""
         new_count = max(0, self.object_count + count_delta)

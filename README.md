@@ -198,16 +198,19 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 
 | Method & Path | Purpose |
 |---|---|
-| `GET /` / `GET /drive` | Zero-knowledge Web Drive UI (browser-side `AES-256-GCM-CHUNKED-V1` via Web Crypto API) |
+| `GET /` / `GET /drive` | Zero-knowledge Web Drive & Photos UI (mandatory once-per-session RAM Vault passphrase, decrypted thumbnails, full-screen lightbox, browser-side `AES-256-GCM-CHUNKED-V1` via Web Crypto API) |
 | `GET /health/live` | Constant-time, zero-I/O liveness probe confirming the application process is responsive |
 | `GET /health/ready` | Readiness probe verifying application initialization and `EmbeddedDB` health (`is_open` and not `is_poisoned`) |
 | `GET /api/v1/system/info` | Non-sensitive service metadata under the versioned v1 API |
-| `POST /api/v1/auth/register` | Register a new user account with the configured default storage quota |
-| `POST /api/v1/auth/login` | Verify credentials and issue a signed HS256 JWT bearer token |
-| `GET /api/v1/auth/me` | Return the authenticated caller's profile and storage quota usage |
+| `POST /api/v1/auth/register` | Register a new account (unique username + email, IP rate limited, sends 6-digit OTP when enabled) |
+| `POST /api/v1/auth/verify-email` | Confirm account email ownership via 6-digit OTP (expiry + 5-attempt lockout) |
+| `POST /api/v1/auth/resend-verification` | Resend a fresh 6-digit OTP code (60s cooldown, non-enumerating response) |
+| `POST /api/v1/auth/login` | Verify username/email + password (rate limited, requires verified email when enabled) and issue HS256 JWT |
+| `GET /api/v1/auth/me` | Return the authenticated caller's profile, verification state, and storage quota usage |
 | `POST /api/v1/buckets` | Create a globally unique storage bucket owned by the authenticated user |
 | `GET /api/v1/buckets` | List all storage buckets owned by the authenticated user |
 | `GET /api/v1/buckets/{name}` | Retrieve metadata for a bucket if owned by caller or `public_read` |
+| `PATCH /api/v1/buckets/{name}` | Toggle an owned bucket between `private` and `public_read` visibility |
 | `DELETE /api/v1/buckets/{name}` | Delete an empty bucket owned by the authenticated user |
 | `PUT /api/v1/buckets/{name}/objects/{key}` | Stream an object payload into disk segments and commit metadata atomically |
 | `GET /api/v1/buckets/{name}/objects` | List objects in a bucket with optional `prefix` and pagination |
@@ -220,8 +223,8 @@ uvicorn objectkloud.main:create_app --factory --reload --port 8000
 | `PUT /api/v1/buckets/{name}/uploads/{upload_id}/parts/{part_number}` | Stream a numbered part payload into disk segment storage |
 | `POST /api/v1/buckets/{name}/uploads/{upload_id}/complete` | Validate part ETags and atomically commit the assembled object |
 | `DELETE /api/v1/buckets/{name}/uploads/{upload_id}` | Abort an active multipart upload session |
-| `GET /api/v1/system/storage/stats` | Inspect live vs. dead segment bytes and compaction eligibility |
-| `POST /api/v1/system/storage/compact` | Compact fragmented disk segments and reclaim dead bytes |
+| `GET /api/v1/system/storage/stats` | Inspect live vs. dead segment bytes and compaction eligibility (admin only via `OBJECTKLOUD_ADMIN_USERNAMES`) |
+| `POST /api/v1/system/storage/compact` | Compact fragmented disk segments and reclaim dead bytes (admin only via `OBJECTKLOUD_ADMIN_USERNAMES`) |
 | `GET /docs` | Interactive Swagger / OpenAPI documentation |
 
 ---

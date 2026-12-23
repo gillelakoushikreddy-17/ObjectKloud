@@ -27,6 +27,22 @@ async def test_web_drive_routes_and_static_assets(client: httpx.AsyncClient) -> 
         assert resp.headers["referrer-policy"] == "no-referrer"
         assert 'content="/api/v1"' in resp.text
         assert "/static/app.js" in resp.text
+        assert 'id="vault-view"' in resp.text
+        assert 'id="verify-view"' in resp.text
+        assert 'id="auth-email"' in resp.text
+        assert 'id="bucket-visibility-pill"' in resp.text
+        assert "<button" in resp.text and 'id="bucket-visibility-pill"' in resp.text
+        assert 'id="lightbox-modal"' in resp.text
+        assert 'id="settings-modal"' in resp.text
+        assert 'id="btn-open-settings"' in resp.text
+        assert 'id="settings-panel-account"' in resp.text
+        assert 'id="settings-panel-security"' in resp.text
+        assert 'id="settings-panel-storage"' in resp.text
+        assert 'id="settings-panel-appearance"' in resp.text
+        assert 'id="settings-panel-api"' in resp.text
+        assert 'id="settings-panel-admin"' in resp.text
+        assert 'id="btn-open-storage" class="nav-item hidden"' in resp.text
+        assert "upload-passphrase" not in resp.text
 
     css = await client.get("/static/styles.css")
     assert css.status_code == 200
@@ -35,6 +51,10 @@ async def test_web_drive_routes_and_static_assets(client: httpx.AsyncClient) -> 
     app_js = await client.get("/static/app.js")
     assert app_js.status_code == 200
     assert "javascript" in app_js.headers["content-type"]
+
+    prefs_js = await client.get("/static/prefs.js")
+    assert prefs_js.status_code == 200
+    assert "javascript" in prefs_js.headers["content-type"]
 
     crypto_js = await client.get("/static/crypto.js")
     assert crypto_js.status_code == 200

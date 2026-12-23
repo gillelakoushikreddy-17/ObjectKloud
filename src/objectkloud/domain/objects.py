@@ -204,3 +204,28 @@ class ObjectMetadata:
                 ),
             )
         return ()
+
+
+@dataclass(frozen=True, slots=True)
+class ShareLink:
+    """Expiring, optionally password-protected share link for an encrypted object."""
+
+    id: int
+    share_id: str
+    bucket_id: int
+    bucket_name: str
+    object_key: str
+    owner_id: int
+    created_at: datetime
+    expires_at: datetime | None = None
+    password_hash: str | None = None
+    download_count: int = 0
+
+    @property
+    def is_password_protected(self) -> bool:
+        """Return True when download callers must supply a share password."""
+        return bool(self.password_hash)
+
+    def is_expired(self, now: datetime) -> bool:
+        """Return True when the link's expiration timestamp has passed."""
+        return self.expires_at is not None and self.expires_at <= now

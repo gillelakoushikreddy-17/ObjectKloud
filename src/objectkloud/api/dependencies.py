@@ -10,7 +10,9 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from objectkloud.application.auth import (
     AuthService,
+    EmailSender,
     PasswordHasher,
+    SessionRepository,
     TokenService,
     UserRepository,
 )
@@ -19,16 +21,19 @@ from objectkloud.application.compaction import CompactionService
 from objectkloud.application.health import HealthService, ReadinessState
 from objectkloud.application.multipart import MultipartRepository, MultipartService
 from objectkloud.application.objects import ObjectRepository, ObjectService, SegmentStorage
+from objectkloud.application.shares import ShareRepository, ShareService
 from objectkloud.application.storage import DatabaseHealthProbe, IdentifierIndex, SequenceAllocator
 from objectkloud.core.config import Settings
 from objectkloud.core.exceptions import (
     AuthenticationError,
+    AuthorizationError,
     ConfigurationError,
     ServiceUnavailableError,
     ValidationError,
 )
 from objectkloud.domain.objects import validate_encryption_metadata
 from objectkloud.domain.users import User
+from objectkloud.infrastructure.email import ConsoleEmailSender
 from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBBucketRepository,
     EmbeddedDBIdentifierIndex,
@@ -36,9 +41,15 @@ from objectkloud.infrastructure.embeddeddb import (
     EmbeddedDBMultipartRepository,
     EmbeddedDBObjectRepository,
     EmbeddedDBSequenceAllocator,
+    EmbeddedDBSessionRepository,
+    EmbeddedDBShareRepository,
     EmbeddedDBUserRepository,
 )
-from objectkloud.infrastructure.security import JWTTokenService, ScryptPasswordHasher
+from objectkloud.infrastructure.security import (
+    JWTTokenService,
+    ScryptPasswordHasher,
+    SlidingWindowRateLimiter,
+)
 from objectkloud.infrastructure.storage import LocalSegmentStorage
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -208,9 +219,13 @@ def get_multipart_repository(
 
 def get_bucket_service(
     bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
+    multipart_repo: Annotated[MultipartRepository, Depends(get_multipart_repository)],
 ) -> BucketService:
-    """Construct the application BucketService using injected repository port."""
-    return BucketService(bucket_repo=bucket_repo)
+    """Construct the application BucketService using injected repository ports."""
+    return BucketService(
+        bucket_repo=bucket_repo,
+        active_upload_counter=lambda bucket_id: len(multipart_repo.list_by_bucket(bucket_id)),
+    )
 
 
 def get_object_service(
@@ -276,30 +291,132 @@ def get_token_service(
     )
 
 
+def get_email_sender(request: Request) -> EmailSender:
+    """Resolve the active EmailSender from FastAPI app state."""
+    sender = getattr(request.app.state, "email_sender", None)
+    if sender is None:
+        return ConsoleEmailSender()
+    return sender  # type: ignore[no-any-return]
+
+
+def get_rate_limiter(request: Request) -> SlidingWindowRateLimiter:
+    """Resolve the active SlidingWindowRateLimiter from FastAPI app state."""
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    if not isinstance(limiter, SlidingWindowRateLimiter):
+        limiter = SlidingWindowRateLimiter()
+        request.app.state.rate_limiter = limiter
+    return limiter
+
+
+def resolve_client_ip(request: Request, settings: Settings) -> str:
+    """Return the caller IP, honoring X-Forwarded-For only behind a trusted proxy."""
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            first_hop = forwarded.split(",")[0].strip()
+            if first_hop:
+                return first_hop
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
+
+
+def get_session_repository(
+    db_manager: Annotated[EmbeddedDBManager, Depends(get_db_manager)],
+    index: Annotated[IdentifierIndex, Depends(get_identifier_index)],
+) -> SessionRepository:
+    """Provide a SessionRepository backed by EmbeddedDB."""
+    idx_adapter = (
+        index
+        if isinstance(index, EmbeddedDBIdentifierIndex)
+        else EmbeddedDBIdentifierIndex(db_manager)
+    )
+    return EmbeddedDBSessionRepository(db_manager, index=idx_adapter)
+
+
+def get_share_repository(
+    db_manager: Annotated[EmbeddedDBManager, Depends(get_db_manager)],
+    index: Annotated[IdentifierIndex, Depends(get_identifier_index)],
+) -> ShareRepository:
+    """Provide a ShareRepository backed by EmbeddedDB."""
+    idx_adapter = (
+        index
+        if isinstance(index, EmbeddedDBIdentifierIndex)
+        else EmbeddedDBIdentifierIndex(db_manager)
+    )
+    return EmbeddedDBShareRepository(db_manager, index=idx_adapter)
+
+
+def get_share_service(
+    share_repo: Annotated[ShareRepository, Depends(get_share_repository)],
+    bucket_repo: Annotated[BucketRepository, Depends(get_bucket_repository)],
+    object_service: Annotated[ObjectService, Depends(get_object_service)],
+    password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
+) -> ShareService:
+    """Construct the application ShareService using injected ports."""
+    return ShareService(
+        share_repo=share_repo,
+        bucket_repo=bucket_repo,
+        object_service=object_service,
+        password_hasher=password_hasher,
+    )
+
+
 def get_auth_service(
     settings: Annotated[Settings, Depends(get_app_settings)],
     user_repo: Annotated[UserRepository, Depends(get_user_repository)],
+    session_repo: Annotated[SessionRepository, Depends(get_session_repository)],
     password_hasher: Annotated[PasswordHasher, Depends(get_password_hasher)],
     token_service: Annotated[TokenService, Depends(get_token_service)],
+    email_sender: Annotated[EmailSender, Depends(get_email_sender)],
 ) -> AuthService:
     """Construct the application AuthService using injected ports and settings."""
     return AuthService(
         user_repo=user_repo,
+        session_repo=session_repo,
         password_hasher=password_hasher,
         token_service=token_service,
         default_quota_bytes=settings.default_storage_quota_mb * _BYTES_PER_MB,
         token_ttl_seconds=settings.access_token_expire_minutes * 60,
+        email_sender=email_sender,
+        require_email_verification=settings.require_email_verification,
+        verification_secret=settings.secret_key,
+        verification_expire_minutes=settings.email_verification_expire_minutes,
+        verification_resend_cooldown_seconds=settings.email_verification_resend_cooldown_seconds,
+        verification_max_attempts=settings.email_verification_max_attempts,
     )
 
 
-def get_current_user(
+def get_current_user_and_session(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
     auth_service: Annotated[AuthService, Depends(get_auth_service)],
-) -> User:
-    """Authenticate an incoming Bearer JWT and return the active User."""
+) -> tuple[User, str]:
+    """Authenticate an incoming Bearer JWT and return (User, session_id)."""
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise AuthenticationError("Authentication credentials were not provided.")
-    return auth_service.authenticate(credentials.credentials)
+    return auth_service.authenticate_with_session(credentials.credentials)
+
+
+def get_current_user(
+    auth_pair: Annotated[tuple[User, str], Depends(get_current_user_and_session)],
+) -> User:
+    """Return the authenticated active User."""
+    return auth_pair[0]
+
+
+def is_admin_user(user: User, settings: Settings) -> bool:
+    """Return True if user is listed in configured admin_usernames."""
+    return user.username.lower() in settings.admin_username_set
+
+
+def require_admin_user(
+    current_user: Annotated[User, Depends(get_current_user)],
+    settings: Annotated[Settings, Depends(get_app_settings)],
+) -> User:
+    """Ensure the authenticated caller holds server administrator privileges."""
+    if not is_admin_user(current_user, settings):
+        raise AuthorizationError("Admin privileges are required for this operation.")
+    return current_user
 
 
 def get_health_service(
@@ -332,4 +449,8 @@ ObjectServiceDep = Annotated[ObjectService, Depends(get_object_service)]
 MultipartServiceDep = Annotated[MultipartService, Depends(get_multipart_service)]
 CompactionServiceDep = Annotated[CompactionService, Depends(get_compaction_service)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+ShareServiceDep = Annotated[ShareService, Depends(get_share_service)]
+RateLimiterDep = Annotated[SlidingWindowRateLimiter, Depends(get_rate_limiter)]
+CurrentUserSessionDep = Annotated[tuple[User, str], Depends(get_current_user_and_session)]
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+AdminUserDep = Annotated[User, Depends(require_admin_user)]

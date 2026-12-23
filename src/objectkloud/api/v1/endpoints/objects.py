@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime
 
 from fastapi import APIRouter, Query, Request, Response, status
@@ -18,6 +19,19 @@ from objectkloud.api.dependencies import (
 from objectkloud.domain.objects import ObjectMetadata
 
 router = APIRouter(prefix="/buckets/{bucket_name}/objects", tags=["Objects"])
+
+_SAFE_CONTENT_TYPE_RE = re.compile(
+    r"^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$"
+)
+
+
+def _sanitize_content_type(raw_value: str | None) -> str:
+    if not raw_value:
+        return "application/octet-stream"
+    media_type = raw_value.split(";", 1)[0].strip().lower()
+    if _SAFE_CONTENT_TYPE_RE.fullmatch(media_type):
+        return media_type
+    return "application/octet-stream"
 
 
 class ObjectMetadataResponse(BaseModel):
@@ -128,7 +142,7 @@ async def upload_object(
 ) -> ObjectMetadataResponse:
     """Stream incoming request body chunks into segment storage and commit metadata."""
     declared_size = parse_content_length(request.headers.get("content-length"))
-    content_type = request.headers.get("content-type", "application/octet-stream")
+    content_type = _sanitize_content_type(request.headers.get("content-type"))
     encryption = parse_encryption_header(request.headers.get("x-objectkloud-encryption"))
 
     metadata = await object_service.upload_object(

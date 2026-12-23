@@ -20,6 +20,7 @@ from objectkloud.core.exceptions import (
     ObjectKloudError,
     PayloadTooLargeError,
     QuotaExceededError,
+    RateLimitExceededError,
     ServiceUnavailableError,
     ValidationError,
 )
@@ -36,6 +37,7 @@ _EXCEPTION_STATUS_MAP: dict[type[ObjectKloudError], int] = {
     PayloadTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
     InvalidRangeError: status.HTTP_416_RANGE_NOT_SATISFIABLE,
     QuotaExceededError: status.HTTP_507_INSUFFICIENT_STORAGE,
+    RateLimitExceededError: status.HTTP_429_TOO_MANY_REQUESTS,
     ServiceUnavailableError: status.HTTP_503_SERVICE_UNAVAILABLE,
     ConfigurationError: status.HTTP_500_INTERNAL_SERVER_ERROR,
 }
@@ -93,6 +95,12 @@ async def objectkloud_exception_handler(request: Request, exc: Exception) -> JSO
         and "total_bytes" in app_exc.details
     ):
         headers = {"Content-Range": f"bytes */{app_exc.details['total_bytes']}"}
+    elif (
+        status_code == status.HTTP_429_TOO_MANY_REQUESTS
+        and app_exc.details is not None
+        and "retry_after_seconds" in app_exc.details
+    ):
+        headers = {"Retry-After": str(app_exc.details["retry_after_seconds"])}
     logger.warning(
         "Handled ObjectKloudError (%s) on %s %s: %s",
         app_exc.code,

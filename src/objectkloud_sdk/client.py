@@ -154,12 +154,28 @@ class ObjectKloudClient:
 
     # --- Identity & Auth ---
 
-    def register(self, username: str, password: str) -> dict[str, Any]:
+    def register(self, username: str, password: str, *, email: str = "") -> dict[str, Any]:
         """Register a new ObjectKloud user account."""
         return self._request_json(
             "POST",
             "/auth/register",
-            json_body={"username": username, "password": password},
+            json_body={"username": username, "email": email, "password": password},
+        )
+
+    def verify_email(self, email: str, code: str) -> dict[str, Any]:
+        """Verify an account email address with its 6-digit OTP code."""
+        return self._request_json(
+            "POST",
+            "/auth/verify-email",
+            json_body={"email": email, "code": code},
+        )
+
+    def resend_verification(self, email: str) -> dict[str, Any]:
+        """Request a fresh 6-digit email verification code."""
+        return self._request_json(
+            "POST",
+            "/auth/resend-verification",
+            json_body={"email": email},
         )
 
     def login(self, username: str, password: str) -> dict[str, Any]:
@@ -197,6 +213,14 @@ class ObjectKloudClient:
     def get_bucket(self, name: str) -> dict[str, Any]:
         """Retrieve metadata for a single accessible bucket."""
         return self._request_json("GET", f"/buckets/{quote(name, safe='')}")
+
+    def update_bucket_visibility(self, name: str, visibility: str) -> dict[str, Any]:
+        """Toggle an owned bucket between 'private' and 'public_read'."""
+        return self._request_json(
+            "PATCH",
+            f"/buckets/{quote(name, safe='')}",
+            json_body={"visibility": visibility},
+        )
 
     def delete_bucket(self, name: str) -> None:
         """Delete an empty bucket owned by the caller."""

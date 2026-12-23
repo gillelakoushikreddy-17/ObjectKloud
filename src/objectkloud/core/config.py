@@ -99,6 +99,96 @@ class Settings(BaseSettings):
         gt=0,
         description="Access token lifetime in minutes.",
     )
+    admin_usernames: str = Field(
+        default="",
+        description=(
+            "Comma-separated usernames granted admin privileges (storage stats and compaction)."
+        ),
+    )
+    require_email_verification: bool = Field(
+        default=True,
+        description="Require email OTP verification before newly registered accounts can sign in.",
+    )
+    email_verification_expire_minutes: int = Field(
+        default=15,
+        gt=0,
+        description="Lifetime in minutes for 6-digit email verification codes.",
+    )
+    email_verification_resend_cooldown_seconds: int = Field(
+        default=60,
+        ge=0,
+        description="Minimum seconds between consecutive verification email resends.",
+    )
+    email_verification_max_attempts: int = Field(
+        default=5,
+        gt=0,
+        description="Maximum incorrect verification code attempts before invalidation.",
+    )
+    smtp_host: str = Field(
+        default="",
+        description="SMTP server hostname for outgoing verification emails (empty logs in dev).",
+    )
+    smtp_port: int = Field(
+        default=587,
+        gt=0,
+        le=65535,
+        description="SMTP server port.",
+    )
+    smtp_username: str = Field(
+        default="",
+        description="Optional SMTP authentication username.",
+    )
+    smtp_password: str = Field(
+        default="",
+        repr=False,
+        description="Optional SMTP authentication password.",
+    )
+    smtp_from_email: str = Field(
+        default="noreply@objectkloud.local",
+        description="From email address used for outgoing transactional emails.",
+    )
+    smtp_use_tls: bool = Field(
+        default=True,
+        description="Use STARTTLS when connecting to the SMTP server.",
+    )
+    auth_rate_limit_register_max: int = Field(
+        default=5,
+        gt=0,
+        description="Maximum registration attempts per client IP per window.",
+    )
+    auth_rate_limit_register_window_seconds: int = Field(
+        default=3600,
+        gt=0,
+        description="Sliding window in seconds for registration rate limiting.",
+    )
+    auth_rate_limit_login_max: int = Field(
+        default=10,
+        gt=0,
+        description="Maximum login attempts per client IP per window.",
+    )
+    auth_rate_limit_login_window_seconds: int = Field(
+        default=300,
+        gt=0,
+        description="Sliding window in seconds for login rate limiting.",
+    )
+    auth_rate_limit_verify_max: int = Field(
+        default=10,
+        gt=0,
+        description="Maximum email verification attempts per client IP per window.",
+    )
+    auth_rate_limit_verify_window_seconds: int = Field(
+        default=300,
+        gt=0,
+        description="Sliding window in seconds for email verification rate limiting.",
+    )
+    trust_proxy_headers: bool = Field(
+        default=False,
+        description="Honor X-Forwarded-For when deployed behind a trusted reverse proxy.",
+    )
+    cors_allowed_origins: str = Field(
+        default="",
+        description="Comma-separated allowed CORS origins (empty disables CORS).",
+    )
     default_storage_quota_mb: int = Field(
         default=1024,
         gt=0,
@@ -214,12 +304,29 @@ class Settings(BaseSettings):
             lowered_secret = self.secret_key.lower()
             if any(marker in lowered_secret for marker in _INSECURE_SECRET_MARKERS):
                 raise ValueError("Insecure or placeholder secret_key cannot be used in production.")
+            if not self.require_email_verification:
+                raise ValueError("require_email_verification must be enabled in production.")
+            if not self.smtp_host.strip():
+                raise ValueError("smtp_host must be configured in production.")
         return self
+
+    @property
+    def admin_username_set(self) -> frozenset[str]:
+        """Return normalized lowercase admin usernames configured for this server."""
+        return frozenset(
+            item.strip().lower() for item in self.admin_usernames.split(",") if item.strip()
+        )
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        """Return configured CORS origins as a cleaned list."""
+        return [item.strip() for item in self.cors_allowed_origins.split(",") if item.strip()]
 
     def __repr__(self) -> str:
         data = self.model_dump()
-        if "secret_key" in data:
-            data["secret_key"] = "***REDACTED***"
+        for sensitive in ("secret_key", "smtp_password"):
+            if sensitive in data:
+                data[sensitive] = "***REDACTED***"
         return f"Settings({data})"
 
     def __str__(self) -> str:

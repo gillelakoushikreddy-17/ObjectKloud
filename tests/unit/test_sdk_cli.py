@@ -27,6 +27,8 @@ def test_cli_end_to_end_encrypted_upload_and_download(
         secret_key="cli-test-secret-key-with-plenty-of-entropy-12345",
         embeddeddb_path=tmp_path / "db",
         storage_path=tmp_path / "segments",
+        admin_usernames="cliuser",
+        require_email_verification=False,
     )
     app = create_app(settings)
     src = tmp_path / "secret.txt"

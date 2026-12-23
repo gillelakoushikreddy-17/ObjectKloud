@@ -37,13 +37,22 @@ class JWTTokenService:
         sig = hmac.new(self._secret, signing_input.encode("ascii"), hashlib.sha256).digest()
         return _b64url_encode(sig)
 
-    def create_access_token(self, *, user_id: int, username: str) -> str:
-        """Create a signed HS256 JWT containing user identity and expiration."""
+    def create_access_token(
+        self,
+        *,
+        user_id: int,
+        username: str,
+        token_version: int = 0,
+        session_id: str = "",
+    ) -> str:
+        """Create a signed HS256 JWT containing user identity, version, session, and expiry."""
         now = int(time.time())
         header = {"alg": "HS256", "typ": "JWT"}
         payload = {
             "sub": str(user_id),
             "username": username,
+            "tv": token_version,
+            "sid": session_id,
             "iat": now,
             "exp": now + self._ttl_seconds,
         }
@@ -99,6 +108,17 @@ class JWTTokenService:
         except ValueError as exc:
             raise AuthenticationError("Malformed authentication token subject.") from exc
 
+        if user_id <= 0:
+            raise AuthenticationError("Malformed authentication token subject.")
+
+        raw_tv = payload.get("tv", 0)
+        if not isinstance(raw_tv, int) or isinstance(raw_tv, bool) or raw_tv < 0:
+            raise AuthenticationError("Malformed authentication token version.")
+
+        raw_sid = payload.get("sid", "")
+        if not isinstance(raw_sid, str):
+            raise AuthenticationError("Malformed authentication token session.")
+
         if int(time.time()) >= exp:
             raise AuthenticationError("Authentication token has expired.")
 
@@ -107,6 +127,8 @@ class JWTTokenService:
             username=username,
             issued_at=iat,
             expires_at=exp,
+            token_version=raw_tv,
+            session_id=raw_sid,
         )
 
     @staticmethod

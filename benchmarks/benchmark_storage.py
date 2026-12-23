@@ -56,6 +56,8 @@ def run_benchmarks(
             default_storage_quota_mb=512,
             max_upload_size_mb=64,
             segment_max_size_mb=64,
+            admin_usernames="bench",
+            require_email_verification=False,
         )
         app = create_app(settings)
 

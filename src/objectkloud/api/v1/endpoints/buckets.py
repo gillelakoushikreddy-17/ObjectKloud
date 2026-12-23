@@ -20,6 +20,12 @@ class CreateBucketRequest(BaseModel):
     visibility: BucketVisibility = BucketVisibility.PRIVATE
 
 
+class UpdateBucketRequest(BaseModel):
+    """Payload to update mutable settings for an existing bucket."""
+
+    visibility: BucketVisibility
+
+
 class BucketResponse(BaseModel):
     """Public metadata representation of a storage bucket."""
 
@@ -102,6 +108,27 @@ async def get_bucket(
 ) -> BucketResponse:
     """Fetch metadata for a single bucket."""
     bucket = bucket_service.get_bucket(name=bucket_name, caller_id=current_user.id)
+    return BucketResponse.from_domain(bucket)
+
+
+@router.patch(
+    "/{bucket_name}",
+    response_model=BucketResponse,
+    summary="Update Bucket Visibility",
+    description="Switch an owned bucket between private and public_read visibility.",
+)
+async def update_bucket_visibility(
+    bucket_name: str,
+    payload: UpdateBucketRequest,
+    current_user: CurrentUserDep,
+    bucket_service: BucketServiceDep,
+) -> BucketResponse:
+    """Update visibility for a bucket owned by the caller."""
+    bucket = bucket_service.update_visibility(
+        name=bucket_name,
+        caller_id=current_user.id,
+        visibility=payload.visibility,
+    )
     return BucketResponse.from_domain(bucket)
 
 
