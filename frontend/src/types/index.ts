@@ -14,11 +14,12 @@ export interface User {
 }
 
 export interface Bucket {
+  id?: number;
   name: string;
   owner_id: number;
   visibility: "private" | "public_read";
   object_count: number;
-  total_size_bytes: number;
+  total_bytes: number;
   created_at: string;
 }
 
@@ -45,7 +46,7 @@ export interface StorageObject {
 
 export interface ShareLink {
   share_id: string;
-  bucket: string;
+  bucket_name: string;
   object_key: string;
   password_protected: boolean;
   expires_at: string | null;

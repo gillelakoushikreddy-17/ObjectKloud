@@ -3,7 +3,7 @@ import {
   apiFetch,
   encodeObjectKey,
   MULTIPART_THRESHOLD_BYTES,
-  uploadMultipartBlob,
+  uploadMultipartEncryptedStream,
 } from "../lib/api";
 import {
   createEncryptionEnvelope,
@@ -420,33 +420,40 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         try {
           const contentType = file.type || "application/octet-stream";
           const envelope = await createEncryptionEnvelope(vaultPassphrase);
-          const chunks: Uint8Array<ArrayBuffer>[] = [];
-          for await (const frame of encryptBlobChunks(file, envelope)) {
-            chunks.push(frame);
-          }
-          const payloadBlob = new Blob(chunks, { type: "application/octet-stream" });
-          if (payloadBlob.size !== encryptedSizeForPlaintext(file.size, envelope.chunkSize)) {
-            throw new Error("Encrypted payload size mismatch.");
-          }
+          const expectedSize = encryptedSizeForPlaintext(file.size, envelope.chunkSize);
+          let uploadedBytes = 0;
 
-          updateItem({ status: "uploading", progress: 40 });
-
-          if (payloadBlob.size > MULTIPART_THRESHOLD_BYTES) {
-            await uploadMultipartBlob(
+          if (expectedSize > MULTIPART_THRESHOLD_BYTES) {
+            updateItem({ status: "uploading", progress: 5, speedText: "Streaming encrypted parts…" });
+            uploadedBytes = await uploadMultipartEncryptedStream(
               targetBucket,
               key,
               contentType,
-              payloadBlob,
+              encryptBlobChunks(file, envelope),
+              expectedSize,
               envelope.metadata,
               token,
-              (pct) => {
+              (bytesSent, pct) => {
                 const elapsedSec = Math.max(0.1, (performance.now() - startedAt) / 1000);
-                const speed = (payloadBlob.size * (pct / 100)) / elapsedSec;
-                updateItem({ progress: pct, speedText: `${formatBytes(speed)}/s` });
+                const speed = bytesSent / elapsedSec;
+                const remaining = speed > 0 ? Math.max(0, (expectedSize - bytesSent) / speed) : 0;
+                updateItem({
+                  progress: pct,
+                  speedText: `${formatBytes(bytesSent)} / ${formatBytes(expectedSize)} · ${formatBytes(speed)}/s · ETA ${remaining.toFixed(0)}s`,
+                });
               },
               abortCtrl.signal
             );
           } else {
+            const chunks: Uint8Array<ArrayBuffer>[] = [];
+            for await (const frame of encryptBlobChunks(file, envelope)) {
+              chunks.push(frame);
+            }
+            const payloadBlob = new Blob(chunks, { type: "application/octet-stream" });
+            if (payloadBlob.size !== expectedSize) {
+              throw new Error("Encrypted payload size mismatch.");
+            }
+            updateItem({ status: "uploading", progress: 45 });
             await apiFetch(
               `/buckets/${encodeURIComponent(targetBucket)}/objects/${encodeObjectKey(key)}`,
               {
@@ -460,13 +467,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
                 signal: abortCtrl.signal,
               }
             );
+            uploadedBytes = payloadBlob.size;
           }
 
           const elapsedSec = Math.max(0.05, (performance.now() - startedAt) / 1000);
           updateItem({
             status: "done",
             progress: 100,
-            speedText: `${formatBytes(file.size)} · ${formatBytes(payloadBlob.size / elapsedSec)}/s`,
+            speedText: `${formatBytes(file.size)} · ${formatBytes(uploadedBytes / elapsedSec)}/s`,
           });
           succeeded += 1;
           recordActivity("Uploaded", file.name, `to ${targetBucket}`, "success");

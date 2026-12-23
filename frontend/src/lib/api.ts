@@ -69,18 +69,19 @@ export async function apiFetch(
 }
 
 export const MULTIPART_THRESHOLD_BYTES = 5 * 1024 * 1024;
-export const MULTIPART_PART_BYTES = 5 * 1024 * 1024;
+export const MULTIPART_FRAMES_PER_PART = 5; // 5 × 1 MB plaintext frames (~5 MB + 80 B encrypted per part)
 
-export async function uploadMultipartBlob(
+export async function uploadMultipartEncryptedStream(
   bucket: string,
   key: string,
   contentType: string,
-  payloadBlob: Blob,
+  frames: AsyncGenerator<Uint8Array<ArrayBuffer>, void, unknown>,
+  expectedEncryptedSize: number,
   encMeta: EncryptionMetadata,
   token: string,
-  onProgress: (pct: number) => void,
+  onProgress: (uploadedBytes: number, pct: number) => void,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<number> {
   const initRes = await apiFetch(`/buckets/${encodeURIComponent(bucket)}/uploads`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -92,21 +93,42 @@ export async function uploadMultipartBlob(
   const uploadId: string = initData.upload_id;
   const parts: { part_number: number; etag: string }[] = [];
 
-  let offset = 0;
   let partNum = 1;
+  let uploadedBytes = 0;
+  let batch: Uint8Array<ArrayBuffer>[] = [];
+
+  const flushBatch = async () => {
+    if (!batch.length) return;
+    const partBlob = new Blob(batch, { type: "application/octet-stream" });
+    batch = []; // Release chunk references immediately so RAM stays ~10 MB max
+    const partRes = await apiFetch(
+      `/buckets/${encodeURIComponent(bucket)}/uploads/${uploadId}/parts/${partNum}`,
+      { method: "PUT", body: partBlob, token, signal }
+    );
+    const partData = await partRes.json();
+    parts.push({ part_number: partNum, etag: partData.etag });
+    uploadedBytes += partBlob.size;
+    partNum += 1;
+    const pct = Math.min(96, Math.round((uploadedBytes / Math.max(1, expectedEncryptedSize)) * 90) + 5);
+    onProgress(uploadedBytes, pct);
+  };
+
   try {
-    while (offset < payloadBlob.size) {
-      const slice = payloadBlob.slice(offset, offset + MULTIPART_PART_BYTES);
-      const partRes = await apiFetch(
-        `/buckets/${encodeURIComponent(bucket)}/uploads/${uploadId}/parts/${partNum}`,
-        { method: "PUT", body: slice, token, signal }
-      );
-      const partData = await partRes.json();
-      parts.push({ part_number: partNum, etag: partData.etag });
-      offset += slice.size;
-      partNum += 1;
-      onProgress(Math.min(95, Math.round((offset / payloadBlob.size) * 90) + 5));
+    for await (const frame of frames) {
+      if (signal?.aborted) {
+        throw new DOMException("Upload cancelled", "AbortError");
+      }
+      batch.push(frame);
+      if (batch.length >= MULTIPART_FRAMES_PER_PART) {
+        await flushBatch();
+      }
     }
+    await flushBatch();
+
+    if (uploadedBytes !== expectedEncryptedSize) {
+      throw new Error("Encrypted payload size mismatch.");
+    }
+
     await apiFetch(`/buckets/${encodeURIComponent(bucket)}/uploads/${uploadId}/complete`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -114,6 +136,7 @@ export async function uploadMultipartBlob(
       token,
       signal,
     });
+    return uploadedBytes;
   } catch (err) {
     await apiFetch(`/buckets/${encodeURIComponent(bucket)}/uploads/${uploadId}`, {
       method: "DELETE",

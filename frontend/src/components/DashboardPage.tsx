@@ -360,7 +360,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                           {b.object_count} obj
                         </span>
                         <span className="ok-ink-2 font-mono-tech text-[11px]">
-                          {formatBytes(b.total_size_bytes)}
+                          {formatBytes(b.total_bytes)}
                         </span>
                         <button
                           type="button"

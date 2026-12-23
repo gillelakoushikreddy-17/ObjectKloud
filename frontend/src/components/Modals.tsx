@@ -908,7 +908,7 @@ export const SettingsModal: React.FC<{
                     <li key={sh.share_id} className="flex items-center justify-between gap-3 py-3.5">
                       <div className="min-w-0">
                         <div className="truncate font-medium">
-                          {sh.bucket}/{sh.object_key}
+                          {sh.bucket_name}/{sh.object_key}
                         </div>
                         <div className="ok-ink-muted font-mono-tech text-[10px]">
                           {sh.download_count} downloads ·{" "}

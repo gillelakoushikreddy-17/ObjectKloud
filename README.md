@@ -153,26 +153,35 @@ ObjectKloud/
 
 ## Installation
 
-1. Create and activate a Python 3.11+ virtual environment:
+1. Clone the repository **with the `embeddedDB` submodule**:
+
+```bash
+git clone --recurse-submodules https://github.com/gillelakoushikreddy-17/ObjectKloud.git
+cd ObjectKloud
+```
+
+*(If you already cloned without `--recurse-submodules`, run `git submodule update --init --recursive`.)*
+
+2. Create and activate a Python 3.11+ virtual environment:
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate  # Windows PowerShell: .venv\Scripts\Activate.ps1
 ```
 
-2. Install the local custom `embeddeddb` engine in editable mode:
+3. Install the bundled `embeddedDB` engine from the submodule:
 
 ```bash
-pip install -e /Users/g.saikrishnareddy/Projects/embeddeddb
+pip install -e ./backend/embeddedDB
 ```
 
-3. Install ObjectKloud in editable mode with development dependencies:
+4. Install ObjectKloud in editable mode with development dependencies:
 
 ```bash
 pip install -e ".[dev]"
 ```
 
-4. Optional environment file setup:
+5. Optional environment file setup (note: `data/` is gitignored, so every fresh clone starts with an empty database — register an account and create a bucket after starting the server):
 
 ```bash
 cp .env.example .env

@@ -13,7 +13,7 @@ export const AnalyticsPage: React.FC = () => {
   const quotaPct = Math.min(100, Math.round((totalUsed / totalQuota) * 100));
   const totalBucketBytes = Math.max(
     1,
-    buckets.reduce((sum, b) => sum + b.total_size_bytes, 0)
+    buckets.reduce((sum, b) => sum + b.total_bytes, 0)
   );
   const hoveredObj = buckets.find((b) => b.name === hoveredBucket) || null;
 
@@ -67,7 +67,7 @@ export const AnalyticsPage: React.FC = () => {
           <h2 className="font-serif-display text-2xl sm:text-3xl">Distribution</h2>
           <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
             {hoveredObj
-              ? `${hoveredObj.name} · ${formatBytes(hoveredObj.total_size_bytes)} (${Math.round((hoveredObj.total_size_bytes / totalBucketBytes) * 100)}%)`
+              ? `${hoveredObj.name} · ${formatBytes(hoveredObj.total_bytes)} (${Math.round((hoveredObj.total_bytes / totalBucketBytes) * 100)}%)`
               : "Proportional Share"}
           </span>
         </div>
@@ -78,7 +78,7 @@ export const AnalyticsPage: React.FC = () => {
           onMouseLeave={() => setHoveredBucket(null)}
         >
           {buckets.map((b, idx) => {
-            const w = (b.total_size_bytes / totalBucketBytes) * 100;
+            const w = (b.total_bytes / totalBucketBytes) * 100;
             if (w <= 0) return null;
             const dimmed = hoveredBucket !== null && hoveredBucket !== b.name;
             return (
@@ -86,7 +86,7 @@ export const AnalyticsPage: React.FC = () => {
                 key={b.name}
                 onMouseEnter={() => setHoveredBucket(b.name)}
                 onClick={() => selectBucket(b.name, true)}
-                title={`${b.name}: ${formatBytes(b.total_size_bytes)}`}
+                title={`${b.name}: ${formatBytes(b.total_bytes)}`}
                 style={{
                   width: `${Math.max(1.5, w)}%`,
                   backgroundColor: SEGMENT_COLORS[idx % SEGMENT_COLORS.length],
@@ -107,7 +107,7 @@ export const AnalyticsPage: React.FC = () => {
           <ul className="ok-rule divide-y border-t" onMouseLeave={() => setHoveredBucket(null)}>
             {buckets.map((b, idx) => {
               const color = SEGMENT_COLORS[idx % SEGMENT_COLORS.length];
-              const pct = Math.round((b.total_size_bytes / totalBucketBytes) * 100);
+              const pct = Math.round((b.total_bytes / totalBucketBytes) * 100);
               const dimmed = hoveredBucket !== null && hoveredBucket !== b.name;
               return (
                 <li key={b.name} onMouseEnter={() => setHoveredBucket(b.name)}>
@@ -129,7 +129,7 @@ export const AnalyticsPage: React.FC = () => {
                     </span>
                     <span className="flex shrink-0 items-center gap-5 font-mono-tech text-[11px]">
                       <span className="ok-ink-muted hidden sm:inline">{b.object_count} obj</span>
-                      <span className="ok-ink-2">{formatBytes(b.total_size_bytes)}</span>
+                      <span className="ok-ink-2">{formatBytes(b.total_bytes)}</span>
                       <span className="w-10 text-right">{pct}%</span>
                       <ArrowRight className="ok-ink-muted h-3.5 w-3.5 transition group-hover:translate-x-1 group-hover:text-[var(--ink)]" />
                     </span>
