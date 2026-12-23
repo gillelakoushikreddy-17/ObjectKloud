@@ -252,6 +252,23 @@ async def test_sessions_email_change_totp_2fa_and_share_links(tmp_path: Path) ->
             ).status_code == 204
             assert (await client.get(f"/api/v1/public/shares/{share_id}")).status_code == 404
 
+            # Dangling share link on deleted object is auto-pruned (returns 404, not 200).
+            sh2 = (
+                await client.post(
+                    "/api/v1/buckets/alice-private/shares",
+                    headers=hdr_a,
+                    json={"object_key": "secret.txt"},
+                )
+            ).json()
+            assert (
+                await client.delete(
+                    "/api/v1/buckets/alice-private/objects/secret.txt",
+                    headers=hdr_a,
+                )
+            ).status_code == 204
+            assert (await client.get(f"/api/v1/public/shares/{sh2['share_id']}")).status_code == 404
+            assert (await client.get("/api/v1/shares", headers=hdr_a)).json()["count"] == 0
+
             # 6. Disable 2FA and Logout All Devices.
             disabled = await client.post(
                 "/api/v1/auth/2fa/disable",

@@ -116,6 +116,10 @@ class SessionRepository(Protocol):
         """Update last_seen_at for an active session."""
         ...
 
+    def delete_all_for_user(self, user_id: int) -> int:
+        """Permanently delete all session records belonging to user_id."""
+        ...
+
 
 class EmailSender(Protocol):
     """Port for delivering transactional verification emails."""
@@ -651,10 +655,12 @@ class AuthService:
         return self._user_repo.update_user(updated)
 
     def delete_account(self, *, user_id: int, password: str) -> None:
-        """Verify password and permanently remove the user record and indexes."""
+        """Verify password, purge sessions, and permanently remove user + indexes."""
         user = self._user_repo.get_by_id(user_id)
         if user is None:
             raise AuthenticationError("User account not found.")
         if not self._password_hasher.verify_password(password, user.password_hash):
             raise AuthenticationError("Password is incorrect.")
+        if self._session_repo is not None:
+            self._session_repo.delete_all_for_user(user_id)
         self._user_repo.delete_user(user_id)

@@ -14,6 +14,7 @@ from objectkloud.api.dependencies import (
     CurrentUserSessionDep,
     RateLimiterDep,
     SettingsDep,
+    ShareRepositoryDep,
     is_admin_user,
     resolve_client_ip,
 )
@@ -397,6 +398,7 @@ async def delete_account(
     current_user: CurrentUserDep,
     auth_service: AuthServiceDep,
     bucket_service: BucketServiceDep,
+    share_repo: ShareRepositoryDep,
     rate_limiter: RateLimiterDep,
     settings: SettingsDep,
 ) -> Response:
@@ -414,6 +416,7 @@ async def delete_account(
             details={"bucket_count": len(buckets)},
         )
     auth_service.delete_account(user_id=current_user.id, password=payload.password)
+    share_repo.delete_all_for_user(current_user.id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 

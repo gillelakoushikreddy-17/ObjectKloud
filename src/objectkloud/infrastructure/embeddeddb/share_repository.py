@@ -181,3 +181,22 @@ class EmbeddedDBShareRepository:
                 _serialize_share(updated),
             )
             return updated
+
+    def delete_all_for_user(self, owner_id: int) -> int:
+        """Permanently delete all share link records and indexes owned by owner_id."""
+        with self._db_manager.transaction():
+            ids = self._read_owner_share_ids(owner_id)
+            if not ids:
+                return 0
+            deleted = 0
+            if self._db_manager.has_tree(self._tree_name):
+                tree = self._db_manager.db.open_tree(self._tree_name)
+                for internal_id in ids:
+                    raw = tree.get(internal_id)
+                    if raw is not None:
+                        link = _deserialize_share(raw)
+                        self._index.delete(SHARE_NAMESPACE, link.share_id)
+                        tree.delete(internal_id)
+                        deleted += 1
+            self._write_owner_share_ids(owner_id, [])
+            return deleted

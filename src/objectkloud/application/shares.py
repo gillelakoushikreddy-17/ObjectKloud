@@ -53,6 +53,10 @@ class ShareRepository(Protocol):
         """Increment download_count on a ShareLink."""
         ...
 
+    def delete_all_for_user(self, owner_id: int) -> int:
+        """Permanently delete all share links owned by owner_id."""
+        ...
+
 
 class ShareService:
     """Manages zero-knowledge-safe share links (ciphertext-only streaming downloads)."""
@@ -118,8 +122,23 @@ class ShareService:
         )
 
     def list_shares(self, *, owner_id: int) -> list[ShareLink]:
-        """Return all share links owned by owner_id."""
-        return self._share_repo.list_by_owner(owner_id)
+        """Return active share links owned by owner_id, pruning links to deleted objects."""
+        active: list[ShareLink] = []
+        now = datetime.now(tz=UTC)
+        for link in self._share_repo.list_by_owner(owner_id):
+            if link.is_expired(now):
+                continue
+            try:
+                self._object_service.head_object(
+                    bucket_name=link.bucket_name,
+                    key=link.object_key,
+                    caller_id=link.owner_id,
+                )
+            except NotFoundError:
+                self._share_repo.delete_share(link.share_id)
+                continue
+            active.append(link)
+        return active
 
     def revoke_share(self, *, share_id: str, caller_id: int) -> None:
         """Revoke a share link owned by caller_id."""
@@ -131,12 +150,21 @@ class ShareService:
         self._share_repo.delete_share(share_id)
 
     def get_public_share(self, *, share_id: str) -> ShareLink:
-        """Fetch non-secret metadata for a valid non-expired share link."""
+        """Fetch non-secret metadata for a valid, non-expired share link whose object exists."""
         link = self._share_repo.get_by_share_id(share_id)
         if link is None:
             raise NotFoundError("Share link was not found.")
         if link.is_expired(datetime.now(tz=UTC)):
             raise NotFoundError("This share link has expired.")
+        try:
+            self._object_service.head_object(
+                bucket_name=link.bucket_name,
+                key=link.object_key,
+                caller_id=link.owner_id,
+            )
+        except NotFoundError as exc:
+            self._share_repo.delete_share(link.share_id)
+            raise NotFoundError("The shared object no longer exists.") from exc
         return link
 
     def download_shared_object(

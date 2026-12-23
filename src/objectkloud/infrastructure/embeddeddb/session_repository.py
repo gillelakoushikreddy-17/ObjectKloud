@@ -201,3 +201,22 @@ class EmbeddedDBSessionRepository:
                 updated.id,
                 _serialize_session(updated),
             )
+
+    def delete_all_for_user(self, user_id: int) -> int:
+        """Permanently delete all session records and indexes belonging to user_id."""
+        with self._db_manager.transaction():
+            ids = self._read_user_session_ids(user_id)
+            if not ids:
+                return 0
+            deleted = 0
+            if self._db_manager.has_tree(self._tree_name):
+                tree = self._db_manager.db.open_tree(self._tree_name)
+                for internal_id in ids:
+                    raw = tree.get(internal_id)
+                    if raw is not None:
+                        sess = _deserialize_session(raw)
+                        self._index.delete(SESSION_NAMESPACE, sess.session_id)
+                        tree.delete(internal_id)
+                        deleted += 1
+            self._write_user_session_ids(user_id, [])
+            return deleted

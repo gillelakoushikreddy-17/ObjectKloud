@@ -309,7 +309,6 @@ class CompactionService:
                 if post_live.objects_by_seg.get(seg.segment_id) or post_live.parts_by_seg.get(
                     seg.segment_id
                 ):
-                    compacted_segments += 1
                     rewritten_bytes += copied_bytes
                     new_segment_ids.append(new_seg_id)
                     continue

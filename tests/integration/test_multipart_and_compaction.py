@@ -376,3 +376,117 @@ async def test_segment_compaction_reclaims_dead_bytes_and_preserves_live_objects
             assert (
                 await client.delete("/api/v1/buckets/active-mp-guard", headers=headers)
             ).status_code == 204
+
+
+@pytest.mark.anyio
+async def test_compaction_guard_preserves_segment_on_concurrent_multipart_complete(
+    tmp_path: Path,
+) -> None:
+    """Verify compaction never deletes old_seg if a multipart upload completes mid-compaction."""
+    from objectkloud.application.compaction import CompactionService
+    from objectkloud.domain.multipart import CompletedPartSpec
+    from objectkloud.domain.objects import ObjectExtent
+    from objectkloud.infrastructure.embeddeddb import (
+        EmbeddedDBBucketRepository,
+        EmbeddedDBMultipartRepository,
+        EmbeddedDBObjectRepository,
+        EmbeddedDBUserRepository,
+    )
+
+    settings = Settings(
+        _env_file=None,
+        app_env=AppEnvironment.TESTING,
+        log_level=LogLevel.WARNING,
+        log_format=LogFormat.CONSOLE,
+        secret_key="compaction-race-test-secret-key-with-plenty-of-length-12",
+        embeddeddb_path=tmp_path / "db",
+        storage_path=tmp_path / "segments",
+        segment_max_size_mb=10,
+        compaction_min_dead_ratio=0.25,
+        admin_usernames="racer",
+        require_email_verification=False,
+    )
+    app = create_app(settings)
+
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            headers = await _auth_headers(client, username="racer")
+            assert (
+                await client.post(
+                    "/api/v1/buckets",
+                    headers=headers,
+                    json={"name": "race-bucket"},
+                )
+            ).status_code == 201
+
+            # Upload dead object (4 KB) + 1 in-flight multipart part (1 KB) in segment 1.
+            assert (
+                await client.put(
+                    "/api/v1/buckets/race-bucket/objects/dead.bin",
+                    headers=headers,
+                    content=b"D" * 4096,
+                )
+            ).status_code == 201
+            up = await client.post(
+                "/api/v1/buckets/race-bucket/uploads",
+                headers=headers,
+                json={"key": "concurrent.bin"},
+            )
+            upload_id = str(up.json()["upload_id"])
+            part_payload = b"L" * 1024
+            part_resp = await client.put(
+                f"/api/v1/buckets/race-bucket/uploads/{upload_id}/parts/1",
+                headers=headers,
+                content=part_payload,
+            )
+            part_etag = str(part_resp.json()["etag"])
+            assert (
+                await client.delete("/api/v1/buckets/race-bucket/objects/dead.bin", headers=headers)
+            ).status_code == 204
+
+            # Wrap multipart_repo.update_part_extents_if_unchanged to complete the upload
+            # right before rebinding, simulating a concurrent complete_upload() mid-compaction.
+            dbm = app.state.db_manager
+            user_repo = EmbeddedDBUserRepository(dbm)
+            bucket_repo = EmbeddedDBBucketRepository(dbm)
+            obj_repo = EmbeddedDBObjectRepository(dbm, user_repo=user_repo, bucket_repo=bucket_repo)
+            mp_repo = EmbeddedDBMultipartRepository(dbm, object_repo=obj_repo)
+            orig_update_parts = mp_repo.update_part_extents_if_unchanged
+
+            def racing_update_parts(
+                *,
+                updates: dict[tuple[int, int], tuple[ObjectExtent, ObjectExtent]],
+            ) -> int:
+                upload = mp_repo.get_by_upload_id(upload_id)
+                if upload is not None:
+                    selected = upload.resolve_completion_parts(
+                        [CompletedPartSpec(part_number=1, etag=part_etag)]
+                    )
+                    mp_repo.complete_upload(
+                        upload_id=upload_id,
+                        selected_parts=selected,
+                        composite_etag=f"{part_etag}-1",
+                        timestamp=upload.created_at,
+                    )
+                return orig_update_parts(updates=updates)
+
+            mp_repo.update_part_extents_if_unchanged = racing_update_parts  # type: ignore[method-assign]
+            compactor = CompactionService(
+                object_repo=obj_repo,
+                multipart_repo=mp_repo,
+                segment_storage=app.state.segment_storage,
+                min_dead_ratio=0.25,
+            )
+            res = compactor.compact(force=False)
+            assert res.compacted_segments == 0
+            assert res.deleted_segments == 0
+            assert (tmp_path / "segments" / "segment-000001.dat").exists()
+
+            # Crucial invariant: completed object is intact and downloads cleanly!
+            dl = await client.get(
+                "/api/v1/buckets/race-bucket/objects/concurrent.bin",
+                headers=headers,
+            )
+            assert dl.status_code == 200
+            assert dl.content == part_payload
