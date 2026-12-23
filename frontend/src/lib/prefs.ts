@@ -7,12 +7,12 @@
 
 import type { UserPrefs, WorkspaceMeta } from "../types";
 
-const PREFS_KEY = "objectkloud_prefs_v3";
+const PREFS_KEY = "objectkloud_prefs_v4";
 const WORKSPACE_PREFIX = "objectkloud_ws_v3_";
 
 export const DEFAULT_PREFS: UserPrefs = {
   theme: "dark",
-  accent: "indigo",
+  accent: "vermilion",
   viewMode: "grid",
   sortBy: "date_desc",
   defaultLanding: "dashboard",

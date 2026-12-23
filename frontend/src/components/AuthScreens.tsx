@@ -1,81 +1,174 @@
 import React, { useState } from "react";
-import {
-  ArrowRight,
-  Cloud,
-  Cpu,
-  Eye,
-  EyeOff,
-  FileKey2,
-  KeyRound,
-  Lock,
-  Mail,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import { ApiError, apiFetch } from "../lib/api";
 
-const BrandShowcase: React.FC = () => (
-  <div className="relative hidden flex-col justify-between overflow-hidden border-r border-zinc-200/80 bg-zinc-950 p-10 text-zinc-100 dark:border-white/[0.06] lg:flex lg:w-[52%]">
-    {/* Subtle Linear dot-grid + drifting ambient aurora glow */}
-    <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:24px_24px] opacity-40" />
-    <div className="anim-aurora-1 pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-indigo-600/25 blur-[110px]" />
-    <div className="anim-aurora-2 pointer-events-none absolute -bottom-24 right-0 h-96 w-96 rounded-full bg-emerald-500/20 blur-[110px]" />
+const VaultMark: React.FC<{ size?: number }> = ({ size = 22 }) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.5"
+    aria-hidden="true"
+  >
+    <circle cx="12" cy="12" r="9.5" />
+    <circle cx="12" cy="12" r="4.5" />
+    <line x1="12" y1="2.5" x2="12" y2="7.5" />
+    <line x1="12" y1="16.5" x2="12" y2="21.5" />
+    <line x1="2.5" y1="12" x2="7.5" y2="12" />
+    <line x1="16.5" y1="12" x2="21.5" y2="12" />
+  </svg>
+);
 
-    <div className="relative flex items-center gap-2.5">
-      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-500/25">
-        <Cloud className="h-4 w-4" />
+const DIAL_TICKS = Array.from({ length: 72 }, (_, i) => {
+  const angle = (i / 72) * 360 - 90;
+  const rad = (angle * Math.PI) / 180;
+  const major = i % 9 === 0;
+  const mid = i % 3 === 0;
+  const inner = major ? 214 : mid ? 222 : 228;
+  const outer = 238;
+  return {
+    x1: 280 + inner * Math.cos(rad),
+    y1: 280 + inner * Math.sin(rad),
+    x2: 280 + outer * Math.cos(rad),
+    y2: 280 + outer * Math.sin(rad),
+    major,
+  };
+});
+
+const ArchivalMonograph: React.FC = () => (
+  <aside className="ok-bg-recessed ok-rule relative hidden flex-col justify-between overflow-hidden border-r p-10 xl:p-14 lg:flex lg:w-[58%]">
+    {/* Architectural hairline grid */}
+    <div className="ok-arch-grid pointer-events-none absolute inset-0 opacity-50" />
+
+    {/* Print-proof corner registration crosshairs */}
+    <span className="ok-ink-muted font-mono-tech pointer-events-none absolute left-5 top-5 text-[11px] opacity-40">
+      +
+    </span>
+    <span className="ok-ink-muted font-mono-tech pointer-events-none absolute bottom-5 left-5 text-[11px] opacity-40">
+      +
+    </span>
+
+    {/* Leica / Braun Optical Instrument Dial */}
+    <svg
+      viewBox="0 0 560 560"
+      className="pointer-events-none absolute -right-44 top-1/2 h-[600px] w-[600px] -translate-y-1/2 opacity-55"
+      fill="none"
+      aria-hidden="true"
+    >
+      <g className="ok-dial-slow">
+        {DIAL_TICKS.map((t, i) => (
+          <line
+            key={i}
+            x1={t.x1}
+            y1={t.y1}
+            x2={t.x2}
+            y2={t.y2}
+            stroke={t.major ? "var(--ink-secondary)" : "var(--rule-strong)"}
+            strokeWidth={t.major ? "1.3" : "0.75"}
+          />
+        ))}
+        <circle cx="280" cy="280" r="246" stroke="var(--rule)" strokeWidth="0.75" />
+      </g>
+      <circle
+        cx="280"
+        cy="280"
+        r="192"
+        stroke="var(--rule-strong)"
+        strokeWidth="1"
+        strokeDasharray="48 14 4 14"
+        className="ok-dial-rev"
+      />
+      <circle cx="280" cy="280" r="142" stroke="var(--rule)" strokeWidth="0.75" />
+      <circle cx="280" cy="280" r="78" stroke="var(--accent)" strokeWidth="1.2" strokeOpacity="0.65" />
+      {/* Cardinal vermilion index ticks */}
+      <line x1="280" y1="16" x2="280" y2="44" stroke="var(--accent)" strokeWidth="1.8" />
+      <line x1="280" y1="10" x2="280" y2="550" stroke="var(--rule)" strokeWidth="0.5" />
+      <line x1="10" y1="280" x2="550" y2="280" stroke="var(--rule)" strokeWidth="0.5" />
+      <text x="280" y="12" textAnchor="middle" fill="var(--accent)" fontSize="9" fontFamily="JetBrains Mono, monospace">
+        000°
+      </text>
+      <text x="280" y="556" textAnchor="middle" fill="var(--ink-muted)" fontSize="9" fontFamily="JetBrains Mono, monospace">
+        180°
+      </text>
+    </svg>
+
+    {/* Registration Header */}
+    <div className="relative flex items-center justify-between">
+      <div className="flex items-center gap-3">
+        <span className="ok-accent-text">
+          <VaultMark size={22} />
+        </span>
+        <span className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.22em]">
+          ObjectKloud
+        </span>
       </div>
-      <span className="text-sm font-semibold tracking-tight">ObjectKloud</span>
-      <span className="ml-1 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-medium text-zinc-400">
-        Zero-Knowledge S3
-      </span>
+      <div className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.18em]">
+        Edition 04 · Zero-Knowledge
+      </div>
     </div>
 
-    <div className="relative max-w-lg space-y-6">
-      <div className="anim-fade-up inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-[11px] font-medium text-emerald-300">
-        <span className="anim-vault-pulse h-1.5 w-1.5 rounded-full bg-emerald-400" />
-        End-to-end client-side encrypted storage
-      </div>
-      <h2 className="anim-fade-up anim-delay-1 text-4xl font-semibold leading-[1.12] tracking-tight text-white">
-        Your private cloud.
-        <br />
-        <span className="anim-gradient-text bg-gradient-to-r from-indigo-400 via-fuchsia-300 to-emerald-300 bg-clip-text text-transparent">
-          Unreadable to us.
+    {/* Editorial Statement */}
+    <div className="relative max-w-xl">
+      <div className="ok-enter mb-5 flex items-center gap-3">
+        <span className="ok-accent-bg inline-block h-[1px] w-8" />
+        <span className="ok-accent-text font-mono-tech text-[11px] uppercase tracking-[0.2em]">
+          Private Archival System
         </span>
+      </div>
+
+      <h2 className="ok-enter ok-d1 font-serif-display text-[clamp(3.1rem,5.2vw,4.9rem)] leading-[0.98] tracking-[-0.025em]">
+        Your private archive,
+        <br />
+        <em className="ok-ink-2 italic">kept beyond reach.</em>
       </h2>
-      <p className="anim-fade-up anim-delay-2 text-sm leading-relaxed text-zinc-400">
-        Every photo, video, and document is encrypted in your browser before a single byte touches
-        the network. Fast, dense, keyboard-first file management meets a private photo gallery.
+
+      <p className="ok-enter ok-d2 ok-ink-2 mt-6 max-w-md text-[14px] leading-relaxed">
+        An intentional digital vault where every photograph, document, and recording is sealed
+        inside your browser before transmission. No plaintext ever touches our storage layer.
       </p>
 
-      {/* Floating bouncy encryption pipeline cards */}
-      <div className="grid grid-cols-3 gap-2.5 pt-2">
-        <div className="card-spring anim-float rounded-xl border border-white/[0.1] bg-white/[0.04] p-3.5 backdrop-blur-sm hover:border-indigo-400/50">
-          <FileKey2 className="mb-2 h-4 w-4 text-indigo-400" />
-          <div className="text-xs font-medium text-zinc-100">PBKDF2-SHA256</div>
-          <div className="mt-0.5 font-mono text-[10px] text-zinc-500">200,000 rounds</div>
+      {/* Swiss Technical Specification Ledger */}
+      <dl className="ok-enter ok-d3 ok-rule mt-10 grid grid-cols-3 border-t pt-5">
+        <div className="pr-4">
+          <dt className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+            01 / Derivation
+          </dt>
+          <dd className="font-mono-tech mt-1.5 text-xs font-medium">PBKDF2-SHA256</dd>
+          <dd className="ok-ink-muted font-mono-tech mt-0.5 text-[10px]">200,000 rounds</dd>
         </div>
-        <div className="card-spring anim-float-reverse rounded-xl border border-white/[0.1] bg-white/[0.04] p-3.5 backdrop-blur-sm hover:border-violet-400/50">
-          <Cpu className="mb-2 h-4 w-4 text-violet-400" />
-          <div className="text-xs font-medium text-zinc-100">AES-256-GCM</div>
-          <div className="mt-0.5 font-mono text-[10px] text-zinc-500">128-bit auth tag</div>
+        <div className="ok-rule border-l px-4">
+          <dt className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+            02 / Cipher
+          </dt>
+          <dd className="font-mono-tech mt-1.5 text-xs font-medium">AES-256-GCM</dd>
+          <dd className="ok-ink-muted font-mono-tech mt-0.5 text-[10px]">128-bit auth tag</dd>
         </div>
-        <div className="card-spring anim-float rounded-xl border border-white/[0.1] bg-white/[0.04] p-3.5 backdrop-blur-sm hover:border-emerald-400/50" style={{ animationDelay: "0.9s" }}>
-          <Sparkles className="mb-2 h-4 w-4 text-emerald-400" />
-          <div className="text-xs font-medium text-zinc-100">RAM-Only Keys</div>
-          <div className="mt-0.5 font-mono text-[10px] text-zinc-500">Never persisted</div>
+        <div className="ok-rule border-l pl-4">
+          <dt className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+            03 / Residence
+          </dt>
+          <dd className="font-mono-tech mt-1.5 text-xs font-medium">Memory Only</dd>
+          <dd className="ok-ink-muted font-mono-tech mt-0.5 text-[10px]">Zero disk cache</dd>
         </div>
-      </div>
+      </dl>
     </div>
 
-    <div className="relative flex items-center justify-between text-[11px] text-zinc-500">
-      <span>AES-256-GCM-CHUNKED-V1 · Python SDK compatible</span>
-      <a href="/docs" target="_blank" rel="noreferrer" className="transition hover:text-zinc-300">
-        OpenAPI Docs ↗
+    {/* Footer Coordinates */}
+    <div className="ok-ink-muted font-mono-tech relative flex items-center justify-between text-[10px] uppercase tracking-[0.16em]">
+      <span>Protocol · AES-256-GCM-CHUNKED-V1</span>
+      <a
+        href="/docs"
+        target="_blank"
+        rel="noreferrer"
+        className="transition hover:text-[var(--ink)]"
+      >
+        API Specification ↗
       </a>
     </div>
-  </div>
+  </aside>
 );
 
 export const AuthScreen: React.FC = () => {
@@ -160,50 +253,52 @@ export const AuthScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-dvh w-full bg-zinc-50 dark:bg-[#0A0A0C]">
-      <BrandShowcase />
+    <div className="ok-bg flex min-h-dvh w-full">
+      <ArchivalMonograph />
 
-      <div className="relative flex flex-1 items-center justify-center p-5 sm:p-6">
-        <div className="anim-fade-up w-full max-w-[390px]">
-          <div className="mb-7 lg:hidden">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white">
-                <Cloud className="h-5 w-5" />
-              </div>
-              <span className="text-lg font-semibold tracking-tight">ObjectKloud</span>
-            </div>
+      <main className="flex flex-1 flex-col justify-between p-6 sm:p-10 lg:px-14 lg:py-12">
+        {/* Mobile Header */}
+        <div className="flex items-center justify-between lg:justify-end">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <span className="ok-accent-text">
+              <VaultMark size={20} />
+            </span>
+            <span className="font-mono-tech text-[11px] font-medium uppercase tracking-[0.2em]">
+              ObjectKloud
+            </span>
           </div>
+          <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.18em]">
+            01 — Identify
+          </span>
+        </div>
 
-          <div className="mb-6">
-            <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">
-              {mode === "login" ? "Welcome back" : "Create your vault"}
-            </h1>
-            <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-              {mode === "login"
-                ? "Sign in to access your encrypted buckets and photo gallery."
-                : "Get started with client-side AES-256-GCM storage."}
-            </p>
-          </div>
+        {/* Open Architectural Form */}
+        <div className="ok-enter mx-auto my-10 w-full max-w-[360px]">
+          <h1 className="font-serif-display text-4xl leading-none tracking-[-0.02em] sm:text-5xl">
+            {mode === "login" ? "Enter vault" : "Open an archive"}
+          </h1>
+          <p className="ok-ink-2 mt-3 text-[13px]">
+            {mode === "login"
+              ? "Authenticate to retrieve your encrypted index."
+              : "Provision a private S3-compatible namespace."}
+          </p>
 
-          <div className="relative mb-5 grid grid-cols-2 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-white/[0.06] dark:bg-white/[0.04]">
-            <div
-              className={`pointer-events-none absolute inset-y-1 w-[calc(50%-4px)] rounded-lg bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] dark:bg-zinc-800 ${
-                mode === "register" ? "translate-x-[calc(100%+4px)]" : "translate-x-1"
-              }`}
-            />
+          {/* Editorial Underline Tabs */}
+          <div className="ok-rule mt-8 flex gap-6 border-b">
             <button
               type="button"
               onClick={() => {
                 setMode("login");
                 setShowTotp(false);
               }}
-              className={`relative z-10 rounded-lg py-1.5 text-xs font-medium transition ${
-                mode === "login"
-                  ? "text-zinc-900 dark:text-white"
-                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+              className={`relative pb-2.5 font-mono-tech text-[11px] uppercase tracking-[0.16em] transition ${
+                mode === "login" ? "ok-ink font-medium" : "ok-ink-muted hover:text-[var(--ink)]"
               }`}
             >
               Sign in
+              {mode === "login" && (
+                <span className="ok-accent-bg absolute inset-x-0 -bottom-[1px] h-[2px]" />
+              )}
             </button>
             <button
               type="button"
@@ -211,21 +306,22 @@ export const AuthScreen: React.FC = () => {
                 setMode("register");
                 setShowTotp(false);
               }}
-              className={`relative z-10 rounded-lg py-1.5 text-xs font-medium transition ${
-                mode === "register"
-                  ? "text-zinc-900 dark:text-white"
-                  : "text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+              className={`relative pb-2.5 font-mono-tech text-[11px] uppercase tracking-[0.16em] transition ${
+                mode === "register" ? "ok-ink font-medium" : "ok-ink-muted hover:text-[var(--ink)]"
               }`}
             >
               Create account
+              {mode === "register" && (
+                <span className="ok-accent-bg absolute inset-x-0 -bottom-[1px] h-[2px]" />
+              )}
             </button>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="mt-7 space-y-6">
             <div>
               <label
                 htmlFor="auth-username"
-                className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
               >
                 {mode === "login" ? "Username or email" : "Username"}
               </label>
@@ -239,8 +335,8 @@ export const AuthScreen: React.FC = () => {
                 autoComplete="username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder={mode === "login" ? "username or email" : "choose a username"}
-                className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                placeholder={mode === "login" ? "name@domain.com" : "choose a handle"}
+                className="ok-input mt-1"
               />
             </div>
 
@@ -248,7 +344,7 @@ export const AuthScreen: React.FC = () => {
               <div>
                 <label
                   htmlFor="auth-email"
-                  className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
                 >
                   Email address
                 </label>
@@ -261,8 +357,8 @@ export const AuthScreen: React.FC = () => {
                   autoComplete="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                  placeholder="you@domain.com"
+                  className="ok-input mt-1"
                 />
               </div>
             )}
@@ -270,7 +366,7 @@ export const AuthScreen: React.FC = () => {
             <div>
               <label
                 htmlFor="auth-password"
-                className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
               >
                 Password
               </label>
@@ -285,7 +381,7 @@ export const AuthScreen: React.FC = () => {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Minimum 8 characters"
-                className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                className="ok-input mt-1"
               />
             </div>
 
@@ -293,7 +389,7 @@ export const AuthScreen: React.FC = () => {
               <div>
                 <label
                   htmlFor="auth-totp"
-                  className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
                 >
                   2FA Authenticator Code
                 </label>
@@ -307,8 +403,8 @@ export const AuthScreen: React.FC = () => {
                   autoComplete="one-time-code"
                   value={totpCode}
                   onChange={(e) => setTotpCode(e.target.value)}
-                  placeholder="000000"
-                  className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-center font-mono text-base tracking-[0.35em] text-zinc-900 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                  placeholder="000 000"
+                  className="ok-input font-mono-tech mt-1 text-lg tracking-[0.3em]"
                 />
               </div>
             )}
@@ -316,24 +412,34 @@ export const AuthScreen: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="btn-sheen flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
+              className="ok-btn-primary mt-2 w-full py-3 font-mono-tech text-[11px] uppercase tracking-[0.16em]"
             >
-              <span>{loading ? "Please wait…" : mode === "login" ? "Continue" : "Create account"}</span>
-              <ArrowRight className="h-4 w-4" />
+              <span>
+                {loading
+                  ? "Authenticating…"
+                  : mode === "login"
+                  ? "Proceed to Vault"
+                  : "Register Account"}
+              </span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </form>
-
-          <div className="mt-6 flex items-center justify-between border-t border-zinc-200 pt-4 text-[11px] text-zinc-500 dark:border-white/[0.06] dark:text-zinc-400">
-            <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              Client-side AES-256-GCM
-            </span>
-            <a href="/docs" target="_blank" rel="noreferrer" className="hover:underline">
-              API Docs ↗
-            </a>
-          </div>
         </div>
-      </div>
+
+        {/* Bottom Status Line */}
+        <div className="ok-ink-muted font-mono-tech flex items-center justify-between text-[10px] uppercase tracking-[0.14em]">
+          <span className="inline-flex items-center gap-2">
+            <span
+              className="inline-block h-1.5 w-1.5 rounded-full"
+              style={{ backgroundColor: "var(--ok-green)" }}
+            />
+            End-to-End Sealed
+          </span>
+          <a href="/docs" target="_blank" rel="noreferrer" className="lg:hidden">
+            API Docs ↗
+          </a>
+        </div>
+      </main>
     </div>
   );
 };
@@ -402,29 +508,37 @@ export const VerifyEmailScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-dvh w-full bg-zinc-50 dark:bg-[#0A0A0C]">
-      <BrandShowcase />
-      <div className="flex flex-1 items-center justify-center p-5 sm:p-6">
-        <div className="anim-fade-up w-full max-w-[390px]">
-          <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-500/10 text-indigo-500 ring-1 ring-indigo-500/25">
-            <Mail className="h-5 w-5" />
+    <div className="ok-bg flex min-h-dvh w-full">
+      <ArchivalMonograph />
+      <main className="flex flex-1 flex-col justify-between p-6 sm:p-10 lg:px-14 lg:py-12">
+        <div className="flex items-center justify-between lg:justify-end">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <span className="ok-accent-text">
+              <VaultMark size={20} />
+            </span>
+            <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em]">ObjectKloud</span>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">
-            Check your email
+          <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.18em]">
+            Verification · OTP
+          </span>
+        </div>
+
+        <div className="ok-enter mx-auto my-10 w-full max-w-[360px]">
+          <Mail className="ok-accent-text mb-5 h-5 w-5" strokeWidth={1.5} />
+          <h1 className="font-serif-display text-4xl leading-none sm:text-5xl">
+            Confirm address
           </h1>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Enter the 6-digit code sent to{" "}
-            <strong className="text-zinc-800 dark:text-zinc-200">
-              {pendingVerifyEmail || "your email"}
-            </strong>
+          <p className="ok-ink-2 mt-3 text-[13px]">
+            Six-digit confirmation sent to{" "}
+            <strong className="ok-ink font-medium">{pendingVerifyEmail || "your inbox"}</strong>.
           </p>
 
-          <form onSubmit={handleVerify} className="mt-6 space-y-4">
+          <form onSubmit={handleVerify} className="mt-8 space-y-6">
             {!pendingVerifyEmail && (
               <div>
                 <label
                   htmlFor="verify-email"
-                  className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                  className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
                 >
                   Email address
                 </label>
@@ -436,8 +550,8 @@ export const VerifyEmailScreen: React.FC = () => {
                   autoComplete="email"
                   value={emailInput}
                   onChange={(e) => setEmailInput(e.target.value)}
-                  placeholder="you@example.com"
-                  className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-indigo-500 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                  placeholder="you@domain.com"
+                  className="ok-input mt-1"
                 />
               </div>
             )}
@@ -445,7 +559,7 @@ export const VerifyEmailScreen: React.FC = () => {
             <div>
               <label
                 htmlFor="verify-code"
-                className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
               >
                 6-digit verification code
               </label>
@@ -463,18 +577,14 @@ export const VerifyEmailScreen: React.FC = () => {
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
                 placeholder="000000"
-                className="w-full rounded-xl border border-zinc-200 bg-white px-3.5 py-2.5 text-center font-mono text-xl tracking-[0.4em] outline-none focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                className="ok-input font-mono-tech mt-1 text-2xl tracking-[0.45em]"
               />
-            </div>
-
-            <div className="rounded-xl border border-zinc-200 bg-zinc-100/70 p-3 text-xs text-zinc-600 dark:border-white/[0.06] dark:bg-white/[0.03] dark:text-zinc-400">
-              Running locally without SMTP? Check your server terminal for the 6-digit OTP code.
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-500/20 transition hover:from-indigo-500 hover:to-violet-500 disabled:opacity-50"
+              className="ok-btn-primary w-full py-3 font-mono-tech text-[11px] uppercase tracking-[0.16em]"
             >
               {loading ? "Verifying…" : "Verify & Continue"}
             </button>
@@ -483,7 +593,7 @@ export const VerifyEmailScreen: React.FC = () => {
               <button
                 type="button"
                 onClick={handleResend}
-                className="text-xs font-medium text-indigo-600 hover:text-indigo-500 dark:text-indigo-400"
+                className="ok-accent-text font-mono-tech text-[10px] uppercase tracking-[0.16em] hover:underline"
               >
                 Resend code
               </button>
@@ -494,14 +604,18 @@ export const VerifyEmailScreen: React.FC = () => {
                   setPendingVerifyPassword("");
                   setScreen("auth");
                 }}
-                className="text-xs text-zinc-500 hover:text-zinc-800 dark:text-zinc-400 dark:hover:text-zinc-200"
+                className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em] hover:text-[var(--ink)]"
               >
-                Back to Sign in
+                Back to sign in
               </button>
             </div>
           </form>
         </div>
-      </div>
+
+        <div className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.14em]">
+          Local dev without SMTP prints OTP to server terminal.
+        </div>
+      </main>
     </div>
   );
 };
@@ -532,30 +646,40 @@ export const VaultUnlockScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-dvh w-full bg-zinc-50 dark:bg-[#0A0A0C]">
-      <BrandShowcase />
-      <div className="flex flex-1 items-center justify-center p-5 sm:p-6">
-        <div className="anim-fade-up w-full max-w-[400px]">
-          <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-500 ring-1 ring-emerald-500/25">
-            <Lock className="h-5 w-5" />
+    <div className="ok-bg flex min-h-dvh w-full">
+      <ArchivalMonograph />
+      <main className="flex flex-1 flex-col justify-between p-6 sm:p-10 lg:px-14 lg:py-12">
+        <div className="flex items-center justify-between lg:justify-end">
+          <div className="flex items-center gap-2.5 lg:hidden">
+            <span className="ok-accent-text">
+              <VaultMark size={20} />
+            </span>
+            <span className="font-mono-tech text-[11px] uppercase tracking-[0.2em]">ObjectKloud</span>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-900 dark:text-white">
-            Unlock your vault
+          <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.18em]">
+            02 — Unseal
+          </span>
+        </div>
+
+        <div className="ok-enter mx-auto my-10 w-full max-w-[360px]">
+          <Lock className="ok-accent-text mb-5 h-5 w-5" strokeWidth={1.5} />
+          <h1 className="font-serif-display text-4xl leading-none sm:text-5xl">
+            Unseal passphrase
           </h1>
-          <p className="mt-1 text-xs text-zinc-500 dark:text-zinc-400">
-            Entered once per session. Kept strictly in browser RAM — never saved to disk.
+          <p className="ok-ink-2 mt-3 text-[13px] leading-relaxed">
+            Held exclusively in volatile browser memory for this session. Closing or locking wipes
+            it immediately.
           </p>
 
-          <form onSubmit={handleUnlock} className="mt-6 space-y-4">
+          <form onSubmit={handleUnlock} className="mt-8 space-y-6">
             <div>
               <label
                 htmlFor="vault-passphrase"
-                className="mb-1.5 block text-xs font-medium text-zinc-700 dark:text-zinc-300"
+                className="ok-ink-muted font-mono-tech block text-[10px] uppercase tracking-[0.16em]"
               >
-                Vault encryption passphrase
+                Encryption passphrase
               </label>
-              <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3.5 top-3 h-4 w-4 text-zinc-400" />
+              <div className="relative mt-1">
                 <input
                   id="vault-passphrase"
                   name="vault_passphrase"
@@ -566,13 +690,13 @@ export const VaultUnlockScreen: React.FC = () => {
                   autoComplete="off"
                   value={passphrase}
                   onChange={(e) => setPassphrase(e.target.value)}
-                  placeholder="Enter your encryption passphrase"
-                  className="w-full rounded-xl border border-zinc-200 bg-white py-2.5 pl-10 pr-10 text-sm outline-none focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-white/[0.08] dark:bg-zinc-900/70 dark:text-zinc-100"
+                  placeholder="Enter vault passphrase"
+                  className="ok-input pr-9"
                 />
                 <button
                   type="button"
                   onClick={() => setVisible((v) => !v)}
-                  className="absolute right-3 top-2.5 rounded p-0.5 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+                  className="ok-ink-muted absolute right-0 top-2.5 p-1 transition hover:text-[var(--ink)]"
                   title={visible ? "Hide" : "Show"}
                 >
                   {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -580,30 +704,29 @@ export const VaultUnlockScreen: React.FC = () => {
               </div>
             </div>
 
-            <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 text-xs leading-relaxed text-emerald-700 dark:text-emerald-300">
-              Every upload encrypts locally with <strong>AES-256-GCM-CHUNKED-V1</strong> before
-              leaving your device. Thumbnails, previews, and downloads decrypt right inside your
-              browser.
-            </div>
-
             <button
               type="submit"
               disabled={loading}
-              className="btn-sheen w-full rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-emerald-500/25 transition hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50"
+              className="ok-btn-primary w-full py-3 font-mono-tech text-[11px] uppercase tracking-[0.16em]"
             >
-              {loading ? "Opening workspace…" : "Unlock & Open Workspace"}
+              <span>{loading ? "Unsealing…" : "Unseal & Enter Archive"}</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </button>
 
             <button
               type="button"
               onClick={signOut}
-              className="w-full rounded-xl py-2 text-xs font-medium text-zinc-500 transition hover:bg-zinc-100 hover:text-zinc-800 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-200"
+              className="ok-ink-muted font-mono-tech block w-full pt-2 text-center text-[10px] uppercase tracking-[0.18em] transition hover:text-[var(--ink)]"
             >
-              Sign out
+              Terminate session
             </button>
           </form>
         </div>
-      </div>
+
+        <div className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.14em]">
+          Local AES-256-GCM · Never leaves device
+        </div>
+      </main>
     </div>
   );
 };

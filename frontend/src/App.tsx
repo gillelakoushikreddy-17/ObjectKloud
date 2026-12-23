@@ -107,7 +107,9 @@ const MainRouter: React.FC = () => {
 
 export const App: React.FC = () => (
   <AppProvider>
-    <MainRouter />
+    <div className="ok-grain">
+      <MainRouter />
+    </div>
   </AppProvider>
 );
 

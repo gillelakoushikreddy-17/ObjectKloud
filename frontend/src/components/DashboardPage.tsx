@@ -1,15 +1,5 @@
 import React, { useEffect, useMemo } from "react";
-import {
-  Activity,
-  ArrowUpRight,
-  FolderPlus,
-  HardDrive,
-  Image as ImageIcon,
-  Lock,
-  Pin,
-  ShieldCheck,
-  Upload,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Pin, Plus, Upload } from "lucide-react";
 import { useApp } from "../context/AppContext";
 import {
   cacheKeyFor,
@@ -24,6 +14,118 @@ interface DashboardPageProps {
   onTriggerUpload: () => void;
   onOpenLightbox: (bucket: string, key: string) => void;
 }
+
+const StorageInstrumentGauge: React.FC<{
+  usedBytes: number;
+  quotaBytes: number;
+  availableBytes: number;
+  totalObjects: number;
+  bucketCount: number;
+}> = ({ usedBytes, quotaBytes, availableBytes, totalObjects, bucketCount }) => {
+  const ratio = quotaBytes > 0 ? Math.min(1, usedBytes / quotaBytes) : 0;
+  const pct = Math.round(ratio * 100);
+  const r = 80;
+  const circ = 2 * Math.PI * r;
+  const visualRatio = Math.max(ratio, usedBytes > 0 ? 0.015 : 0);
+  const dashOffset = circ * (1 - visualRatio);
+
+  // Tip dot coordinates at end of arc sweep
+  const tipAngle = (visualRatio * 360 - 90) * (Math.PI / 180);
+  const tipX = 112 + r * Math.cos(tipAngle);
+  const tipY = 112 + r * Math.sin(tipAngle);
+
+  const ticks = Array.from({ length: 36 }, (_, i) => {
+    const angle = (i / 36) * 360 - 90;
+    const rad = (angle * Math.PI) / 180;
+    const inner = i % 9 === 0 ? 90 : i % 3 === 0 ? 94 : 97;
+    const outer = 103;
+    return {
+      x1: 112 + inner * Math.cos(rad),
+      y1: 112 + inner * Math.sin(rad),
+      x2: 112 + outer * Math.cos(rad),
+      y2: 112 + outer * Math.sin(rad),
+      major: i % 9 === 0,
+    };
+  });
+
+  return (
+    <div className="flex flex-col items-center justify-between gap-7 sm:flex-row lg:pl-6">
+      <div className="relative h-[204px] w-[204px] shrink-0">
+        <svg viewBox="0 0 224 224" className="h-full w-full" aria-label={`Storage usage ${pct}%`}>
+          {ticks.map((t, idx) => (
+            <line
+              key={idx}
+              x1={t.x1}
+              y1={t.y1}
+              x2={t.x2}
+              y2={t.y2}
+              stroke={t.major ? "var(--ink-secondary)" : "var(--rule-strong)"}
+              strokeWidth={t.major ? "1.4" : "0.8"}
+            />
+          ))}
+          <circle cx="112" cy="112" r="66" fill="none" stroke="var(--rule)" strokeWidth="0.6" strokeDasharray="2 5" />
+          <circle cx="112" cy="112" r={r} fill="none" stroke="var(--rule)" strokeWidth="7" />
+          <circle
+            cx="112"
+            cy="112"
+            r={r}
+            fill="none"
+            stroke="var(--accent)"
+            strokeWidth="7"
+            strokeLinecap="butt"
+            strokeDasharray={circ}
+            strokeDashoffset={dashOffset}
+            transform="rotate(-90 112 112)"
+            className="ok-arc-animate"
+          />
+          {usedBytes > 0 && (
+            <circle
+              cx={tipX}
+              cy={tipY}
+              r="4.5"
+              fill="var(--accent)"
+              stroke="var(--bg)"
+              strokeWidth="2"
+            />
+          )}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+          <span className="font-serif-display text-5xl leading-none">{pct}%</span>
+          <span className="ok-ink-muted font-mono-tech mt-1.5 text-[9px] uppercase tracking-[0.22em]">
+            Allocated
+          </span>
+        </div>
+      </div>
+
+      <dl className="ok-rule grid w-full grid-cols-2 gap-x-6 gap-y-5 border-t pt-5 sm:flex-1 sm:border-l sm:border-t-0 sm:pl-7 sm:pt-0">
+        <div>
+          <dt className="ok-ink-muted font-mono-tech text-[9px] uppercase tracking-[0.18em]">
+            Used
+          </dt>
+          <dd className="font-mono-tech mt-1 text-base font-medium">{formatBytes(usedBytes)}</dd>
+        </div>
+        <div>
+          <dt className="ok-ink-muted font-mono-tech text-[9px] uppercase tracking-[0.18em]">
+            Free
+          </dt>
+          <dd className="font-mono-tech mt-1 text-base font-medium">{formatBytes(availableBytes)}</dd>
+        </div>
+        <div>
+          <dt className="ok-ink-muted font-mono-tech text-[9px] uppercase tracking-[0.18em]">
+            Objects
+          </dt>
+          <dd className="font-mono-tech mt-1 text-base font-medium">{totalObjects}</dd>
+        </div>
+        <div>
+          <dt className="ok-ink-muted font-mono-tech text-[9px] uppercase tracking-[0.18em]">
+            Buckets
+          </dt>
+          <dd className="font-mono-tech mt-1 text-base font-medium">{bucketCount}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+};
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({
   onOpenCreateBucket,
@@ -47,13 +149,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     togglePinBucket,
   } = useApp();
 
-  const displayName = ws.displayName || user?.username || "there";
-  const quotaPct = user?.quota_bytes
-    ? Math.min(100, Math.round((user.used_bytes / user.quota_bytes) * 100))
-    : 0;
+  const displayName = ws.displayName || user?.username || "Archivist";
   const totalObjects = buckets.reduce((acc, b) => acc + b.object_count, 0);
+  const todayLabel = new Intl.DateTimeFormat(undefined, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  }).format(new Date());
 
-  // Recent photos in the active bucket for Google Photos strip
+  // Recent photos in active bucket for Contact Sheet filmstrip
   const photoItems = useMemo(() => {
     if (!activeBucket || objectsBucket !== activeBucket) return [];
     return objects
@@ -82,59 +187,84 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
   }, [photoItems, activeBucket, prefs.showThumbnails, prefs.autoPreview, previewCache, fetchDecryptedBlob]);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      {/* Header Banner */}
-      <div className="flex flex-col gap-3 border-b border-zinc-200/70 pb-4 dark:border-white/[0.06] sm:flex-row sm:items-end sm:justify-between sm:pb-5">
-        <div>
-            <div className="mb-1.5 inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
-            <span className="anim-vault-pulse h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Vault unlocked · RAM-only session key
+    <div className="space-y-10 lg:space-y-12">
+      {/* Top Asymmetric Editorial Spread */}
+      <section className="ok-rule grid grid-cols-1 items-end gap-8 border-b pb-9 lg:grid-cols-12 lg:pb-11">
+        <div className="lg:col-span-7">
+          <div className="ok-ink-muted font-mono-tech mb-4 flex flex-wrap items-center gap-3 text-[10px] uppercase tracking-[0.18em]">
+            <span>{todayLabel}</span>
+            <span>·</span>
+            <span className="inline-flex items-center gap-1.5" style={{ color: "var(--ok-green)" }}>
+              <span
+                className="ok-live-dot inline-block h-1.5 w-1.5 rounded-full"
+                style={{ backgroundColor: "var(--ok-green)" }}
+              />
+              Vault Unsealed in RAM
+            </span>
           </div>
-          <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">
-            {greetText()}, {displayName}
-          </h1>
-          <p className="mt-0.5 text-xs text-zinc-500 dark:text-zinc-400">
-            AES-256-GCM-CHUNKED-V1 zero-knowledge workspace
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
-          <button
-            type="button"
-            onClick={onOpenCreateBucket}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-medium shadow-xs transition hover:bg-zinc-50 dark:border-white/[0.08] dark:bg-zinc-900 dark:hover:bg-zinc-800 sm:py-1.5"
-          >
-            <FolderPlus className="h-3.5 w-3.5" />
-            New bucket
-          </button>
-          <button
-            type="button"
-            onClick={onTriggerUpload}
-            className="btn-sheen hover-bounce-icon inline-flex items-center justify-center gap-1.5 rounded-lg bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm shadow-indigo-500/25 transition hover:from-indigo-500 hover:to-violet-500 sm:py-1.5"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Upload files
-          </button>
-        </div>
-      </div>
 
-      {/* Google Photos Live Filmstrip */}
-      {photoItems.length > 0 && (
-        <section className="space-y-2.5" data-cache={cacheVersion}>
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
-              <ImageIcon className="h-3.5 w-3.5 text-indigo-400" />
-              Recent Encrypted Photos · {activeBucket}
-            </h2>
+          <h1 className="font-serif-display text-[clamp(2.8rem,6vw,5.25rem)] leading-[0.95] tracking-[-0.025em]">
+            {greetText()},
+            <br />
+            <em className="ok-ink-2 italic">{displayName}.</em>
+          </h1>
+
+          <p className="ok-ink-2 mt-5 max-w-lg text-[14px] leading-relaxed">
+            Client-side <span className="font-mono-tech text-[12px]">AES-256-GCM-CHUNKED-V1</span>{" "}
+            session active. {user?.totp_enabled ? "Two-factor protection enabled." : "Enable 2FA in Settings for stronger sign-in security."}
+          </p>
+
+          <div className="mt-7 flex flex-wrap items-center gap-3">
+            <button type="button" onClick={onTriggerUpload} className="ok-btn-primary">
+              <Upload className="h-3.5 w-3.5" />
+              Deposit Files
+            </button>
+            <button type="button" onClick={onOpenCreateBucket} className="ok-btn-ghost">
+              <Plus className="h-3.5 w-3.5" />
+              New Bucket
+            </button>
             <button
               type="button"
               onClick={() => setPage("photos")}
-              className="inline-flex items-center gap-1 text-xs font-medium text-indigo-500 hover:text-indigo-400"
+              className="ok-ink-2 font-mono-tech ml-1 inline-flex items-center gap-1 text-[11px] uppercase tracking-[0.14em] transition hover:text-[var(--ink)]"
             >
-              Open gallery <ArrowUpRight className="h-3.5 w-3.5" />
+              Contact Sheet <ArrowUpRight className="h-3.5 w-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-            {photoItems.map((obj) => {
+        </div>
+
+        <div className="ok-enter ok-d1 lg:col-span-5">
+          <StorageInstrumentGauge
+            usedBytes={user?.used_bytes || 0}
+            quotaBytes={user?.quota_bytes || 0}
+            availableBytes={user?.available_bytes || 0}
+            totalObjects={totalObjects}
+            bucketCount={buckets.length}
+          />
+        </div>
+      </section>
+
+      {/* Contact Sheet Filmstrip (when photos exist) */}
+      {photoItems.length > 0 && (
+        <section className="ok-enter ok-d2 space-y-4" data-cache={cacheVersion}>
+          <div className="flex items-baseline justify-between gap-4">
+            <div className="flex items-baseline gap-3">
+              <h2 className="font-serif-display text-2xl sm:text-3xl">Contact Sheet</h2>
+              <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.18em]">
+                {activeBucket} · Recent Frames
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPage("photos")}
+              className="ok-accent-text font-mono-tech inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.16em] hover:underline"
+            >
+              View All <ArrowRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            {photoItems.map((obj, idx) => {
               const cKey = cacheKeyFor(activeBucket, obj);
               const preview = previewCache.get(cKey);
               return (
@@ -142,21 +272,25 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
                   key={cKey}
                   type="button"
                   onClick={() => onOpenLightbox(activeBucket, obj.key)}
-                  className="card-spring group relative aspect-square overflow-hidden rounded-xl border border-zinc-200/80 bg-zinc-100 hover:border-indigo-500/40 dark:border-white/[0.06] dark:bg-zinc-900"
+                  className="ok-surface ok-rule group flex flex-col overflow-hidden rounded-sm border p-1.5 text-left transition hover:border-[var(--accent)]"
                 >
-                  {preview?.url ? (
-                    <img
-                      src={preview.url}
-                      alt={obj.key}
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    <div className="anim-shimmer h-full w-full" />
-                  )}
-                  <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent p-1.5 opacity-0 transition group-hover:opacity-100">
-                    <div className="truncate text-left text-[10px] font-medium text-white">
-                      {obj.key.split("/").pop()}
-                    </div>
+                  <div className="mb-1.5 flex items-center justify-between px-0.5 font-mono-tech text-[9px] uppercase tracking-[0.14em] ok-ink-muted">
+                    <span>FR {String(idx + 1).padStart(2, "0")}</span>
+                    <span>{formatBytes(obj.size_bytes)}</span>
+                  </div>
+                  <div className="relative aspect-[4/5] w-full overflow-hidden" style={{ backgroundColor: "var(--bg-recessed)" }}>
+                    {preview?.url ? (
+                      <img
+                        src={preview.url}
+                        alt={obj.key}
+                        className="ok-fade h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
+                      />
+                    ) : (
+                      <div className="ok-shimmer h-full w-full" />
+                    )}
+                  </div>
+                  <div className="mt-1.5 truncate px-0.5 text-[11px] font-medium">
+                    {obj.key.split("/").pop()}
                   </div>
                 </button>
               );
@@ -165,177 +299,187 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
         </section>
       )}
 
-      {/* Bento Stat Cards */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:grid-cols-4">
-        <div className="card-spring anim-fade-up anim-delay-1 rounded-xl border border-zinc-200 bg-white p-3.5 hover:border-indigo-500/40 dark:border-white/[0.07] dark:bg-white/[0.02] sm:p-4">
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 sm:text-xs">
-            <span>Storage Used</span>
-            <HardDrive className="h-3.5 w-3.5 text-indigo-400 sm:h-4 sm:w-4" />
-          </div>
-          <div className="mt-1.5 text-lg font-semibold tracking-tight sm:mt-2 sm:text-2xl">
-            {formatBytes(user?.used_bytes || 0)}
-          </div>
-          <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800">
-            <div
-              className="anim-bar-fill h-full rounded-full bg-gradient-to-r from-indigo-500 to-violet-500"
-              style={{ width: `${Math.max(quotaPct, user?.used_bytes ? 2 : 0)}%` }}
-            />
-          </div>
-          <div className="mt-1.5 text-[10px] text-zinc-400 sm:text-[11px]">
-            {quotaPct}% of {formatBytes(user?.quota_bytes || 0)}
-          </div>
-        </div>
-
-        <div className="card-spring anim-fade-up anim-delay-2 rounded-xl border border-zinc-200 bg-white p-3.5 hover:border-indigo-500/40 dark:border-white/[0.07] dark:bg-white/[0.02] sm:p-4">
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 sm:text-xs">
-            <span>Buckets</span>
-            <FolderPlus className="h-3.5 w-3.5 text-violet-400 sm:h-4 sm:w-4" />
-          </div>
-          <div className="mt-1.5 text-lg font-semibold tracking-tight sm:mt-2 sm:text-2xl">{buckets.length}</div>
-          <div className="mt-1.5 text-[10px] text-zinc-400 sm:text-[11px]">
-            {buckets.filter((b) => b.visibility === "public_read").length} public ·{" "}
-            {buckets.filter((b) => b.visibility === "private").length} private
-          </div>
-        </div>
-
-        <div className="card-spring anim-fade-up anim-delay-3 rounded-xl border border-zinc-200 bg-white p-3.5 hover:border-indigo-500/40 dark:border-white/[0.07] dark:bg-white/[0.02] sm:p-4">
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 sm:text-xs">
-            <span>Encrypted Objects</span>
-            <Lock className="h-3.5 w-3.5 text-emerald-400 sm:h-4 sm:w-4" />
-          </div>
-          <div className="mt-1.5 text-lg font-semibold tracking-tight sm:mt-2 sm:text-2xl">{totalObjects}</div>
-          <div className="mt-1.5 text-[10px] text-zinc-400 sm:text-[11px]">
-            {ws.starred.length} starred · {ws.recent.length} recent
-          </div>
-        </div>
-
-        <div className="card-spring anim-fade-up anim-delay-4 rounded-xl border border-zinc-200 bg-white p-3.5 hover:border-indigo-500/40 dark:border-white/[0.07] dark:bg-white/[0.02] sm:p-4">
-          <div className="flex items-center justify-between text-[11px] text-zinc-500 sm:text-xs">
-            <span>Security Posture</span>
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-400 sm:h-4 sm:w-4" />
-          </div>
-          <div className="mt-1.5 text-lg font-semibold tracking-tight sm:mt-2 sm:text-2xl">Zero-Knowledge</div>
-          <div className="mt-1.5 text-[10px] text-zinc-400 sm:text-[11px]">
-            {user?.totp_enabled ? "2FA Enabled" : "2FA Off"} · Client-side keys
-          </div>
-        </div>
-      </div>
-
-      {/* Buckets + Activity */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div className="lg:col-span-2 rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/[0.07] dark:bg-white/[0.02]">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h2 className="text-sm font-semibold">Your Buckets</h2>
+      {/* Lower Asymmetric Directory + Activity Ledger */}
+      <section className="ok-enter ok-d3 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:gap-12">
+        {/* Bucket Index Directory (Hairline rows — zero card clutter) */}
+        <div className="lg:col-span-7">
+          <div className="ok-rule flex items-baseline justify-between border-b pb-3">
+            <h2 className="font-serif-display text-2xl sm:text-3xl">Bucket Directory</h2>
             <button
               type="button"
-              onClick={() => setPage("files")}
-              className="text-xs text-indigo-500 hover:underline"
+              onClick={onOpenCreateBucket}
+              className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em] transition hover:text-[var(--ink)]"
             >
-              Browse files →
+              + Provision
             </button>
           </div>
+
           {buckets.length === 0 ? (
-            <div className="rounded-lg border border-dashed border-zinc-200 p-8 text-center dark:border-zinc-800">
-              <p className="text-xs text-zinc-500">
-                Create your first bucket to start storing encrypted files.
-              </p>
-              <button
-                type="button"
-                onClick={onOpenCreateBucket}
-                className="mt-3 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-              >
-                Create bucket
+            <div className="ok-rule border-b py-12 text-center">
+              <p className="ok-ink-2 text-sm">No buckets have been provisioned yet.</p>
+              <button type="button" onClick={onOpenCreateBucket} className="ok-btn-primary mt-4">
+                Create First Bucket
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-              {buckets.map((b) => {
+            <ul className="ok-rule divide-y">
+              {buckets.map((b, idx) => {
                 const pinned = ws.pinnedBuckets.includes(b.name);
                 return (
-                  <div
-                    key={b.name}
-                    onClick={() => selectBucket(b.name, true)}
-                    className="group flex cursor-pointer items-center justify-between rounded-lg border border-zinc-200/80 bg-zinc-50/70 p-3.5 transition hover:border-indigo-500/40 hover:bg-zinc-100/70 dark:border-white/[0.06] dark:bg-white/[0.02] dark:hover:bg-white/[0.05]"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-xs font-semibold">{b.name}</span>
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${
-                            b.visibility === "public_read"
-                              ? "bg-emerald-500/10 text-emerald-500"
-                              : "bg-zinc-200 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400"
-                          }`}
-                        >
-                          {b.visibility === "public_read" ? "Public" : "Private"}
+                  <li key={b.name}>
+                    <div
+                      onClick={() => selectBucket(b.name, true)}
+                      className="ok-ledger-row group flex cursor-pointer items-center justify-between gap-4 py-4"
+                    >
+                      <div className="flex min-w-0 items-baseline gap-4">
+                        <span className="ok-ink-muted font-mono-tech w-8 shrink-0 text-[11px]">
+                          B{String(idx + 1).padStart(2, "0")}
                         </span>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2.5">
+                            <span className="truncate font-serif-display text-2xl leading-none">
+                              {b.name}
+                            </span>
+                            <span
+                              className="font-mono-tech text-[9px] uppercase tracking-[0.16em]"
+                              style={{
+                                color:
+                                  b.visibility === "public_read"
+                                    ? "var(--ok-green)"
+                                    : "var(--ink-muted)",
+                              }}
+                            >
+                              {b.visibility === "public_read" ? "Public" : "Private"}
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                      <div className="mt-1 text-[11px] text-zinc-500">
-                        {b.object_count} objects · {formatBytes(b.total_size_bytes)}
+
+                      <div className="flex shrink-0 items-center gap-4">
+                        <span className="ok-ink-muted font-mono-tech hidden text-[11px] sm:inline">
+                          {b.object_count} obj
+                        </span>
+                        <span className="ok-ink-2 font-mono-tech text-[11px]">
+                          {formatBytes(b.total_size_bytes)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            togglePinBucket(b.name);
+                          }}
+                          className={`p-1 transition ${
+                            pinned
+                              ? "ok-accent-text"
+                              : "ok-ink-muted opacity-0 group-hover:opacity-100"
+                          }`}
+                          title={pinned ? "Unpin" : "Pin bucket"}
+                        >
+                          <Pin className="h-3.5 w-3.5" />
+                        </button>
+                        <ArrowRight className="ok-ink-muted h-4 w-4 transition group-hover:translate-x-1 group-hover:text-[var(--ink)]" />
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        togglePinBucket(b.name);
-                      }}
-                      className={`rounded p-1 transition ${
-                        pinned
-                          ? "text-indigo-500"
-                          : "text-zinc-400 opacity-0 group-hover:opacity-100"
-                      }`}
-                      title={pinned ? "Unpin" : "Pin bucket"}
-                    >
-                      <Pin className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </div>
 
-        {/* Recent Activity */}
-        <div className="rounded-xl border border-zinc-200 bg-white p-5 dark:border-white/[0.07] dark:bg-white/[0.02]">
-          <div className="mb-3.5 flex items-center justify-between">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold">
-              <Activity className="h-4 w-4 text-indigo-400" />
-              Recent Activity
-            </h2>
+        {/* Encryption Ledger / Activity Tape */}
+        <div className="lg:col-span-5">
+          <div className="ok-rule flex items-baseline justify-between border-b pb-3">
+            <h2 className="font-serif-display text-2xl sm:text-3xl">Activity Ledger</h2>
+            <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+              Local Log
+            </span>
           </div>
+
           {ws.activity.length === 0 ? (
-            <p className="py-6 text-center text-xs text-zinc-400">
-              Upload, preview, or share a file to see activity here.
-            </p>
+            <div className="ok-rule border-b py-12 text-center">
+              <p className="ok-ink-muted font-mono-tech text-[11px] uppercase tracking-[0.14em]">
+                Awaiting first operation
+              </p>
+            </div>
           ) : (
-            <div className="space-y-3">
-              {ws.activity.slice(0, 6).map((act) => (
-                <div key={act.id} className="flex items-start gap-2.5 text-xs">
-                  <span
-                    className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${
-                      act.kind === "success"
-                        ? "bg-emerald-500"
-                        : act.kind === "error"
-                        ? "bg-rose-500"
-                        : "bg-indigo-400"
-                    }`}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate">
-                      <span className="font-medium">{act.action}</span>{" "}
-                      <span className="text-zinc-500 dark:text-zinc-400">{act.target}</span>
-                    </div>
-                    <div className="text-[10px] text-zinc-400">
-                      {formatDateWithPrefs(act.createdAt, prefs)}
+            <ul className="ok-rule divide-y">
+              {ws.activity.slice(0, 8).map((act) => (
+                <li key={act.id} className="flex items-start justify-between gap-4 py-3 text-xs">
+                  <div className="flex min-w-0 items-start gap-2.5">
+                    <span
+                      className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full"
+                      style={{
+                        backgroundColor:
+                          act.kind === "success"
+                            ? "var(--ok-green)"
+                            : act.kind === "error"
+                            ? "var(--ok-danger)"
+                            : "var(--accent)",
+                      }}
+                    />
+                    <div className="min-w-0">
+                      <div className="truncate">
+                        <span className="font-medium">{act.action}</span>{" "}
+                        <span className="ok-ink-2">{act.target}</span>
+                      </div>
+                      {act.detail && (
+                        <div className="ok-ink-muted font-mono-tech mt-0.5 text-[10px]">
+                          {act.detail}
+                        </div>
+                      )}
                     </div>
                   </div>
-                </div>
+                  <span className="ok-ink-muted font-mono-tech shrink-0 text-[10px]">
+                    {formatDateWithPrefs(act.createdAt, prefs)}
+                  </span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </div>
-      </div>
+      </section>
+
+      {/* Recent Specimens (when user has opened files) */}
+      {ws.recent.length > 0 && (
+        <section className="ok-enter ok-d4 space-y-3">
+          <div className="ok-rule flex items-baseline justify-between border-b pb-3">
+            <h2 className="font-serif-display text-2xl sm:text-3xl">Recently Opened</h2>
+            <button
+              type="button"
+              onClick={() => setPage("recent")}
+              className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em] transition hover:text-[var(--ink)]"
+            >
+              Full History →
+            </button>
+          </div>
+          <div className="grid grid-cols-1 gap-x-8 sm:grid-cols-2 lg:grid-cols-3">
+            {ws.recent.slice(0, 6).map((r) => (
+              <button
+                key={`${r.bucket}::${r.key}`}
+                type="button"
+                onClick={() => onOpenLightbox(r.bucket, r.key)}
+                className="ok-ledger-row ok-rule flex items-baseline justify-between gap-3 border-b py-3 text-left"
+              >
+                <span className="truncate text-xs font-medium">{r.key.split("/").pop()}</span>
+                <span className="ok-ink-muted font-mono-tech shrink-0 text-[10px]">
+                  {r.bucket} · {formatBytes(r.size_bytes)}
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Architectural Keyboard Footer Strip */}
+      <footer className="ok-rule ok-ink-muted font-mono-tech hidden items-center justify-between border-t pt-5 text-[10px] uppercase tracking-[0.16em] md:flex">
+        <div className="flex items-center gap-6">
+          <span>⌘K Command</span>
+          <span>Click / Drop Deposit</span>
+          <span>ESC Seal Viewing Room</span>
+        </div>
+        <span>Zero-Knowledge · AES-256-GCM</span>
+      </footer>
     </div>
   );
 };

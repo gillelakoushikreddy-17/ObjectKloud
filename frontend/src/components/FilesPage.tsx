@@ -5,17 +5,10 @@ import {
   Copy,
   Download,
   Eye,
-  File as FileIcon,
-  FileCode,
-  FileText,
-  Film,
-  Folder,
   Globe,
-  HardDrive,
   LayoutGrid,
   List,
   Lock,
-  Music,
   Share2,
   Square,
   Star,
@@ -28,6 +21,7 @@ import {
   baseName,
   cacheKeyFor,
   classifyObject,
+  fileExt,
   formatBytes,
   formatDateGroup,
   formatDateWithPrefs,
@@ -105,7 +99,6 @@ export const FilesPage: React.FC<FilesPageProps> = ({
   );
   const isOwner = Boolean(activeBucketObj && user && activeBucketObj.owner_id === user.id);
 
-  // Build folder + file list depending on mode
   const { folders, items } = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
 
@@ -149,10 +142,10 @@ export const FilesPage: React.FC<FilesPageProps> = ({
       return { folders: [] as string[], items: starredObjs };
     }
 
-    // Standard bucket view ("files" or "photos")
     if (objectsBucket !== activeBucket) {
       return { folders: [] as string[], items: [] as StorageObject[] };
     }
+
     const folderSet = new Set<string>();
     let filtered = objects.filter((o) => {
       if (mode === "files" && currentFolder && !o.key.startsWith(currentFolder)) return false;
@@ -210,7 +203,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
     detectedTypes,
   ]);
 
-  // Auto-decrypt image thumbnails in background (only when objects match activeBucket)
+  // Auto-decrypt image thumbnails (strictly scoped to matching bucket)
   useEffect(() => {
     if (!prefs.showThumbnails || !prefs.autoPreview) return;
     if ((mode === "files" || mode === "photos") && objectsBucket !== activeBucket) return;
@@ -220,8 +213,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
       const cKey = cacheKeyFor(b, obj);
       if (previewCache.has(cKey)) return false;
       if (obj.size_bytes > 15 * 1024 * 1024) return false;
-      const cat = classifyObject(obj, detectedTypes.get(cKey));
-      return cat === "photos";
+      return classifyObject(obj, detectedTypes.get(cKey)) === "photos";
     });
 
     (async () => {
@@ -237,7 +229,6 @@ export const FilesPage: React.FC<FilesPageProps> = ({
     };
   }, [items, mode, activeBucket, objectsBucket, prefs.showThumbnails, prefs.autoPreview, previewCache, detectedTypes, fetchDecryptedBlob]);
 
-  // Group items by date for Google Photos aesthetic in Grid mode
   const dateGroups = useMemo(() => {
     const groups: { label: string; objs: StorageObject[] }[] = [];
     const map = new Map<string, StorageObject[]>();
@@ -301,34 +292,21 @@ export const FilesPage: React.FC<FilesPageProps> = ({
     const targets = items.filter((o) => selectedKeys.has(objectRef(o.bucket || activeBucket, o.key)));
     if (!targets.length) return;
     if (!window.confirm(`Delete ${targets.length} selected file(s)?`)) return;
-    for (const o of targets) {
-      await deleteObject(o, o.bucket || activeBucket);
-    }
+    for (const o of targets) await deleteObject(o, o.bucket || activeBucket);
     setSelectedKeys(new Set());
-  };
-
-  const renderFileIcon = (obj: StorageObject, b: string) => {
-    const cat = classifyObject(obj, detectedTypes.get(cacheKeyFor(b, obj)));
-    if (cat === "videos") return <Film className="h-6 w-6 text-violet-400" />;
-    if (cat === "audio") return <Music className="h-6 w-6 text-amber-400" />;
-    if (cat === "pdf") return <FileText className="h-6 w-6 text-rose-400" />;
-    if (cat === "code") return <FileCode className="h-6 w-6 text-sky-400" />;
-    return <FileIcon className="h-6 w-6 text-zinc-400" />;
   };
 
   if ((mode === "files" || mode === "photos") && !activeBucket) {
     return (
-      <div className="mx-auto flex max-w-lg flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-800">
-        <HardDrive className="mb-3 h-10 w-10 text-zinc-400" />
-        <h2 className="text-base font-semibold">No bucket selected</h2>
-        <p className="mt-1 text-xs text-zinc-500">
-          Create a bucket to start encrypting and storing files.
+      <div className="ok-rule mx-auto flex max-w-md flex-col items-center border border-dashed px-8 py-16 text-center">
+        <p className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.2em]">
+          No Namespace Selected
         </p>
-        <button
-          type="button"
-          onClick={onOpenCreateBucket}
-          className="mt-4 rounded-lg bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
-        >
+        <h2 className="font-serif-display mt-3 text-3xl">Provision your first bucket</h2>
+        <p className="ok-ink-2 mt-2 text-xs">
+          Create a private encrypted bucket to begin archiving objects.
+        </p>
+        <button type="button" onClick={onOpenCreateBucket} className="ok-btn-primary mt-6">
           Create Bucket
         </button>
       </div>
@@ -337,216 +315,262 @@ export const FilesPage: React.FC<FilesPageProps> = ({
 
   const pageTitle =
     mode === "photos"
-      ? "Photos & Media"
+      ? "Contact Sheet"
       : mode === "recent"
-      ? "Recent Files"
+      ? "Recent Openings"
       : mode === "starred"
-      ? "Starred Files"
+      ? "Marked Items"
       : activeBucket;
 
   const folderSegments = currentFolder ? currentFolder.split("/").filter(Boolean) : [];
+  let globalFrameCounter = 0;
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 pb-16">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-xl font-semibold tracking-tight">{pageTitle}</h1>
+    <div className="space-y-7 pb-16">
+      {/* Editorial Header */}
+      <header className="ok-rule flex flex-col gap-5 border-b pb-5 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <div className="ok-ink-muted font-mono-tech mb-2 flex flex-wrap items-center gap-2.5 text-[10px] uppercase tracking-[0.18em]">
+            <span>
+              {mode === "photos"
+                ? "Visual Archive"
+                : mode === "recent"
+                ? "Session History"
+                : mode === "starred"
+                ? "Curated"
+                : "Namespace"}
+            </span>
+            <span>·</span>
+            <span>{items.length} specimens</span>
 
-          {(mode === "files" || mode === "photos") && activeBucketObj && (
-            <>
-              <button
-                type="button"
-                onClick={toggleVisibility}
-                disabled={!isOwner}
-                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium transition ${
-                  activeBucketObj.visibility === "public_read"
-                    ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                    : "bg-zinc-200/80 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
-                } ${isOwner ? "cursor-pointer hover:opacity-80" : "cursor-default"}`}
-                title={isOwner ? "Click to toggle Private / Public Read" : "Read-only public bucket"}
-              >
-                {activeBucketObj.visibility === "public_read" ? (
-                  <Globe className="h-3 w-3" />
-                ) : (
-                  <Lock className="h-3 w-3" />
-                )}
-                {activeBucketObj.visibility === "public_read" ? "Public Read" : "Private"}
-              </button>
-
-              {isOwner && activeBucketObj.object_count === 0 && (
+            {(mode === "files" || mode === "photos") && activeBucketObj && (
+              <>
+                <span>·</span>
                 <button
                   type="button"
-                  onClick={handleDeleteBucket}
-                  className="inline-flex items-center gap-1 rounded-lg border border-rose-500/30 px-2 py-0.5 text-[11px] text-rose-500 hover:bg-rose-500/10"
+                  onClick={toggleVisibility}
+                  disabled={!isOwner}
+                  className="inline-flex items-center gap-1 transition hover:opacity-80"
+                  style={{
+                    color:
+                      activeBucketObj.visibility === "public_read"
+                        ? "var(--ok-green)"
+                        : "var(--ink-secondary)",
+                  }}
                 >
-                  <Trash2 className="h-3 w-3" /> Delete bucket
+                  {activeBucketObj.visibility === "public_read" ? (
+                    <Globe className="h-3 w-3" />
+                  ) : (
+                    <Lock className="h-3 w-3" />
+                  )}
+                  {activeBucketObj.visibility === "public_read" ? "Public Read" : "Private"}
                 </button>
-              )}
-            </>
+              </>
+            )}
+          </div>
+
+          <h1 className="font-serif-display text-4xl leading-none tracking-[-0.025em] sm:text-5xl">
+            {pageTitle}
+          </h1>
+
+          {/* Breadcrumb Path */}
+          {mode === "files" && folderSegments.length > 0 && (
+            <div className="ok-ink-muted font-mono-tech mt-3 flex flex-wrap items-center gap-1 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setCurrentFolder("")}
+                className="hover:text-[var(--ink)]"
+              >
+                /{activeBucket}
+              </button>
+              {folderSegments.map((seg, idx) => {
+                const prefix = `${folderSegments.slice(0, idx + 1).join("/")}/`;
+                return (
+                  <React.Fragment key={prefix}>
+                    <ChevronRight className="h-3 w-3" />
+                    <button
+                      type="button"
+                      onClick={() => setCurrentFolder(prefix)}
+                      className="hover:text-[var(--ink)]"
+                    >
+                      {seg}
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
           )}
         </div>
 
-        {/* Toolbar */}
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          {(mode === "files" || mode === "photos") && (
-            <div className="flex max-w-full overflow-x-auto rounded-lg border border-zinc-200 bg-white p-0.5 text-xs dark:border-zinc-800 dark:bg-zinc-900">
-              {(["all", "photos", "videos", "docs"] as const).map((f) => (
+        {/* Minimal Action Cluster */}
+        <div className="flex flex-wrap items-center gap-2">
+          {isOwner && activeBucketObj && activeBucketObj.object_count === 0 && (
+            <button
+              type="button"
+              onClick={handleDeleteBucket}
+              className="ok-btn-ghost"
+              style={{ color: "var(--ok-danger)" }}
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Remove Bucket
+            </button>
+          )}
+          {isOwner && (
+            <button type="button" onClick={onTriggerUpload} className="ok-btn-primary">
+              <Upload className="h-3.5 w-3.5" /> Deposit
+            </button>
+          )}
+        </div>
+      </header>
+
+      {/* Architectural Sub-Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        {(mode === "files" || mode === "photos") ? (
+          <div className="flex max-w-full gap-5 overflow-x-auto pb-0.5">
+            {(["all", "photos", "videos", "docs"] as const).map((f) => {
+              const active = filterType === f;
+              return (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFilterType(f)}
-                  className={`rounded-md px-2.5 py-1 capitalize transition ${
-                    filterType === f
-                      ? "bg-zinc-100 font-medium text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
-                      : "text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+                  className={`relative shrink-0 pb-1.5 font-mono-tech text-[11px] uppercase tracking-[0.16em] transition ${
+                    active ? "ok-ink font-medium" : "ok-ink-muted hover:text-[var(--ink)]"
                   }`}
                 >
                   {f}
+                  {active && <span className="ok-accent-bg absolute inset-x-0 bottom-0 h-[1.5px]" />}
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
+        ) : (
+          <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+            Sorted by recency
+          </span>
+        )}
 
+        <div className="flex items-center gap-3">
           <select
             value={prefs.sortBy}
             onChange={(e) => updatePrefs({ sortBy: e.target.value as typeof prefs.sortBy })}
-            className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs outline-none dark:border-zinc-800 dark:bg-zinc-900"
+            className="ok-box-input w-auto py-1.5 font-mono-tech text-[11px]"
           >
-            <option value="date_desc">Newest first</option>
-            <option value="date_asc">Oldest first</option>
-            <option value="name_asc">Name (A–Z)</option>
-            <option value="name_desc">Name (Z–A)</option>
-            <option value="size_desc">Largest first</option>
-            <option value="size_asc">Smallest first</option>
+            <option value="date_desc">Newest</option>
+            <option value="date_asc">Oldest</option>
+            <option value="name_asc">Name A–Z</option>
+            <option value="name_desc">Name Z–A</option>
+            <option value="size_desc">Largest</option>
+            <option value="size_asc">Smallest</option>
           </select>
 
-          <div className="flex rounded-lg border border-zinc-200 bg-white p-0.5 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="ok-rule flex rounded-md border p-0.5">
             <button
               type="button"
               onClick={() => updatePrefs({ viewMode: "grid" })}
-              className={`rounded-md p-1.5 ${
-                prefs.viewMode === "grid"
-                  ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-400"
+              className={`rounded p-1.5 transition ${
+                prefs.viewMode === "grid" ? "ok-accent-soft" : "ok-ink-muted hover:text-[var(--ink)]"
               }`}
-              title="Grid view"
+              title="Grid / Contact Sheet"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
             </button>
             <button
               type="button"
               onClick={() => updatePrefs({ viewMode: "list" })}
-              className={`rounded-md p-1.5 ${
-                prefs.viewMode === "list"
-                  ? "bg-zinc-100 text-zinc-900 dark:bg-zinc-800 dark:text-zinc-100"
-                  : "text-zinc-400"
+              className={`rounded p-1.5 transition ${
+                prefs.viewMode === "list" ? "ok-accent-soft" : "ok-ink-muted hover:text-[var(--ink)]"
               }`}
-              title="List view"
+              title="Archival Ledger"
             >
               <List className="h-3.5 w-3.5" />
             </button>
           </div>
-
-          {isOwner && (
-            <button
-              type="button"
-              onClick={onTriggerUpload}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
-            >
-              <Upload className="h-3.5 w-3.5" /> Upload
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Folder Breadcrumbs */}
-      {mode === "files" && folderSegments.length > 0 && (
-        <div className="flex items-center gap-1 text-xs text-zinc-500">
-          <button
-            type="button"
-            onClick={() => setCurrentFolder("")}
-            className="font-medium hover:text-zinc-900 dark:hover:text-zinc-100"
-          >
-            {activeBucket}
-          </button>
-          {folderSegments.map((seg, idx) => {
-            const prefix = `${folderSegments.slice(0, idx + 1).join("/")}/`;
-            return (
-              <React.Fragment key={prefix}>
-                <ChevronRight className="h-3.5 w-3.5" />
-                <button
-                  type="button"
-                  onClick={() => setCurrentFolder(prefix)}
-                  className="font-medium hover:text-zinc-900 dark:hover:text-zinc-100"
-                >
-                  {seg}
-                </button>
-              </React.Fragment>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Folders row */}
+      {/* Distinctive Architectural Folder Tabs */}
       {folders.length > 0 && (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 lg:grid-cols-6">
-          {folders.map((folderPrefix) => {
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          {folders.map((folderPrefix, idx) => {
             const label = folderPrefix.replace(/\/$/, "").split("/").pop();
             return (
               <button
                 key={folderPrefix}
                 type="button"
                 onClick={() => setCurrentFolder(folderPrefix)}
-                className="flex items-center gap-2.5 rounded-xl border border-zinc-200 bg-white p-3 text-left text-xs font-medium transition hover:border-indigo-500/40 dark:border-zinc-800 dark:bg-zinc-900/70"
+                className="group flex flex-col text-left"
               >
-                <Folder className="h-4 w-4 shrink-0 text-indigo-500" />
-                <span className="truncate">{label}</span>
+                <span className="ok-surface ok-rule ok-ink-muted font-mono-tech inline-flex h-5 w-16 items-center rounded-t-sm border border-b-0 px-2 text-[9px] uppercase tracking-[0.14em] transition group-hover:border-[var(--accent)]">
+                  {String(idx + 1).padStart(2, "0")}
+                </span>
+                <span className="ok-surface ok-rule flex h-16 w-full items-end rounded-b-sm rounded-tr-sm border p-3 transition group-hover:border-[var(--accent)] group-hover:bg-[var(--surface-hover)]">
+                  <span className="truncate font-serif-display text-xl leading-none">{label}</span>
+                </span>
               </button>
             );
           })}
         </div>
       )}
 
-      {/* Loading / Empty */}
+      {/* Loading / Empty / Content */}
       {loadingObjects ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
           {Array.from({ length: 10 }).map((_, i) => (
-            <div
-              key={i}
-              className="aspect-square animate-pulse rounded-xl bg-zinc-200 dark:bg-zinc-800/70"
-            />
+            <div key={i} className="ok-shimmer aspect-[4/5] rounded-sm" />
           ))}
         </div>
       ) : items.length === 0 && folders.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-300 py-16 text-center dark:border-zinc-800">
-          <Lock className="mb-3 h-8 w-8 text-zinc-400" />
-          <p className="text-sm font-medium">No encrypted objects here</p>
-          <p className="mt-1 text-xs text-zinc-500">
-            Drag &amp; drop files anywhere to encrypt with AES-256-GCM and upload.
+        <div className="ok-rule flex flex-col items-center border border-dashed py-20 text-center">
+          <Lock className="ok-ink-muted mb-3 h-6 w-6" strokeWidth={1.3} />
+          <p className="font-serif-display text-2xl">
+            {searchQuery.trim()
+              ? `No specimens match “${searchQuery.trim()}”`
+              : filterType !== "all"
+              ? `No ${filterType} in this view`
+              : "Archive is empty"}
           </p>
+          <p className="ok-ink-muted font-mono-tech mt-2 text-[10px] uppercase tracking-[0.16em]">
+            {searchQuery.trim()
+              ? "Adjust your search query or filter tab"
+              : filterType !== "all"
+              ? "Switch back to All to inspect every object"
+              : "Drop files anywhere to seal & deposit"}
+          </p>
+          {filterType !== "all" && !searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => setFilterType("all")}
+              className="ok-btn-ghost mt-5"
+            >
+              Show All Specimens
+            </button>
+          )}
         </div>
       ) : prefs.viewMode === "grid" ? (
-        /* Google Photos Date-Grouped Mosaic Grid */
-        <div className={mode === "photos" ? "space-y-6" : "space-y-7"} data-cache={cacheVersion}>
+        /* Museum Contact Sheet (photos) vs Architectural Specimen Grid (files) */
+        <div className="space-y-10" data-cache={cacheVersion}>
           {dateGroups.map((group) => (
-            <section key={group.label} className="space-y-2.5">
-              <div className="sticky top-0 z-10 flex items-baseline justify-between bg-zinc-50/90 py-1.5 backdrop-blur-md dark:bg-zinc-950/90">
-                <h3 className="text-sm font-semibold tracking-tight text-zinc-900 dark:text-zinc-100">
-                  {group.label}
-                </h3>
-                <span className="text-[11px] text-zinc-400">
-                  {group.objs.length} {group.objs.length === 1 ? "item" : "items"}
+            <section key={group.label} className="space-y-4">
+              <div
+                className="ok-rule sticky -top-1 z-10 flex items-baseline justify-between border-b pb-2 pt-3 backdrop-blur-md"
+                style={{ backgroundColor: "color-mix(in srgb, var(--bg) 94%, transparent)" }}
+              >
+                <h3 className="font-serif-display text-2xl sm:text-3xl">{group.label}</h3>
+                <span className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+                  {group.objs.length} {group.objs.length === 1 ? "frame" : "frames"}
                 </span>
               </div>
+
               <div
                 className={
                   mode === "photos"
                     ? "grid grid-cols-2 gap-1.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
-                    : "grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+                    : "grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
                 }
               >
                 {group.objs.map((obj) => {
+                  globalFrameCounter += 1;
+                  const frameNum = String(globalFrameCounter).padStart(2, "0");
                   const b = obj.bucket || activeBucket;
                   const ref = objectRef(b, obj.key);
                   const cKey = cacheKeyFor(b, obj);
@@ -554,6 +578,66 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                   const isImage = preview?.mime?.startsWith("image/");
                   const isStarred = ws.starred.includes(ref);
                   const isSelected = selectedKeys.has(ref);
+                  const ext = (fileExt(obj.key) || "BIN").toUpperCase().slice(0, 4);
+                  const cat = classifyObject(obj, detectedTypes.get(cKey));
+                  const typeDotColor =
+                    cat === "pdf"
+                      ? "#e85d2a"
+                      : cat === "code"
+                      ? "#2e8bc0"
+                      : cat === "videos"
+                      ? "#c99736"
+                      : cat === "audio"
+                      ? "#4d8b74"
+                      : "var(--ink-muted)";
+
+                  if (mode === "photos" && isImage && preview) {
+                    return (
+                      <div
+                        key={ref}
+                        onClick={() => onOpenLightbox(b, obj.key, items)}
+                        onContextMenu={(e) => {
+                          e.preventDefault();
+                          setContextMenu({ x: e.clientX, y: e.clientY, obj, bucket: b });
+                        }}
+                        className={`group relative aspect-square cursor-pointer overflow-hidden transition ${
+                          isSelected ? "ring-2 ring-[var(--accent)]" : ""
+                        }`}
+                        style={{ backgroundColor: "var(--bg-recessed)" }}
+                      >
+                        <img
+                          src={preview.url}
+                          alt={obj.key}
+                          className="ok-fade h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
+                        />
+                        <div className={`absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/65 to-transparent p-2 font-mono-tech text-[9px] text-white transition ${isSelected || isStarred ? "opacity-100" : "opacity-0 group-hover:opacity-100"}`}>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleSelect(ref);
+                            }}
+                          >
+                            {isSelected ? <CheckSquare className="ok-accent-text h-3.5 w-3.5" /> : `#${frameNum}`}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              toggleStar(b, obj.key);
+                            }}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${isStarred ? "fill-current ok-accent-text" : ""}`} />
+                          </button>
+                        </div>
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2.5 pb-2 pt-5 opacity-0 transition group-hover:opacity-100">
+                          <div className="truncate text-[11px] font-medium text-white">
+                            {baseName(obj.key, prefs.showExtensions)}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  }
 
                   return (
                     <div
@@ -563,54 +647,28 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                         e.preventDefault();
                         setContextMenu({ x: e.clientX, y: e.clientY, obj, bucket: b });
                       }}
-                      className={`card-spring group relative aspect-square cursor-pointer overflow-hidden ${
-                        mode === "photos" ? "rounded-lg" : "rounded-xl border"
-                      } ${
+                      className={`ok-surface group relative flex cursor-pointer flex-col overflow-hidden rounded-sm border p-1.5 transition ${
                         isSelected
-                          ? "ring-2 ring-indigo-500 border-indigo-500"
-                          : mode === "photos"
-                          ? "hover:brightness-105"
-                          : "border-zinc-200/80 hover:border-zinc-300 dark:border-zinc-800 dark:hover:border-zinc-700"
-                      } bg-zinc-100 dark:bg-zinc-900`}
+                          ? "border-[var(--accent)] ring-1 ring-[var(--accent)]"
+                          : "ok-rule hover:border-[var(--rule-strong)]"
+                      }`}
                     >
-                      {isImage && preview ? (
-                        <img
-                          src={preview.url}
-                          alt={obj.key}
-                          className="anim-fade-in h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
-                        />
-                      ) : (
-                        <div className="flex h-full w-full flex-col items-center justify-center p-3 text-center">
-                          {renderFileIcon(obj, b)}
-                          <span className="mt-2 w-full truncate text-xs font-medium">
-                            {baseName(obj.key, prefs.showExtensions)}
-                          </span>
-                          <span className="mt-0.5 text-[10px] text-zinc-400">
-                            {formatBytes(obj.size_bytes)}
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Top Hover Controls */}
-                      <div
-                        className={`absolute inset-x-0 top-0 flex items-center justify-between bg-gradient-to-b from-black/60 to-transparent p-2 transition ${
-                          isSelected || isStarred
-                            ? "opacity-100"
-                            : "opacity-0 group-hover:opacity-100"
-                        }`}
-                      >
+                      {/* Top Frame Metadata Stamp */}
+                      <div className="mb-1.5 flex items-center justify-between px-0.5 font-mono-tech text-[9px] uppercase tracking-[0.12em]">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             toggleSelect(ref);
                           }}
-                          className="rounded p-0.5 text-white/90 hover:text-white"
+                          className={`inline-flex items-center gap-1 transition ${
+                            isSelected ? "ok-accent-text" : "ok-ink-muted hover:text-[var(--ink)]"
+                          }`}
                         >
                           {isSelected ? (
-                            <CheckSquare className="h-4 w-4 text-indigo-400" />
+                            <CheckSquare className="h-3 w-3" />
                           ) : (
-                            <Square className="h-4 w-4" />
+                            <span>#{frameNum}</span>
                           )}
                         </button>
                         <button
@@ -619,25 +677,65 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                             e.stopPropagation();
                             toggleStar(b, obj.key);
                           }}
-                          className="rounded p-0.5 text-white/90 hover:text-amber-300"
+                          className={`transition ${
+                            isStarred ? "ok-accent-text" : "ok-ink-muted opacity-0 group-hover:opacity-100"
+                          }`}
+                          title="Mark"
                         >
-                          <Star
-                            className={`h-4 w-4 transition ${
-                              isStarred ? "anim-star-burst fill-amber-400 text-amber-400" : ""
-                            }`}
-                          />
+                          <Star className={`h-3 w-3 ${isStarred ? "fill-current" : ""}`} />
                         </button>
                       </div>
 
-                      {/* Bottom Overlay for Images */}
-                      {isImage && (
-                        <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/70 via-black/30 to-transparent px-2.5 py-2 text-white opacity-0 transition group-hover:opacity-100">
-                          <span className="truncate text-[11px] font-medium">
-                            {baseName(obj.key, prefs.showExtensions)}
-                          </span>
-                          {obj.encryption && <Lock className="ml-1 h-3 w-3 shrink-0 text-emerald-300" />}
-                        </div>
-                      )}
+                      {/* Specimen Visual */}
+                      <div
+                        className={`relative aspect-[4/5] w-full overflow-hidden ${!isImage ? "ok-hatch" : ""}`}
+                        style={{ backgroundColor: "var(--bg-recessed)" }}
+                      >
+                        {isImage && preview ? (
+                          <img
+                            src={preview.url}
+                            alt={obj.key}
+                            className="ok-fade h-full w-full object-cover transition duration-500 ease-out group-hover:scale-[1.04]"
+                          />
+                        ) : (
+                          <div className="flex h-full w-full flex-col justify-between p-3">
+                            <div className="flex items-center justify-between">
+                              <span
+                                className="h-2 w-2 rounded-full"
+                                style={{ backgroundColor: typeDotColor }}
+                              />
+                              <span className="ok-ink-muted font-mono-tech text-[9px] uppercase tracking-[0.14em]">
+                                {cat}
+                              </span>
+                            </div>
+                            <div className="text-left">
+                              <span className="font-serif-display text-4xl leading-none tracking-tight">
+                                .{ext}
+                              </span>
+                              <div className="ok-ink-muted font-mono-tech mt-1 text-[9px] uppercase tracking-[0.14em]">
+                                {obj.encryption ? "Sealed" : "Plain"}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        {obj.encryption && isImage && (
+                          <span
+                            className="absolute bottom-1.5 right-1.5 h-1.5 w-1.5 rounded-full"
+                            style={{ backgroundColor: "var(--ok-green)" }}
+                            title="AES-256-GCM Encrypted"
+                          />
+                        )}
+                      </div>
+
+                      {/* Caption Footer */}
+                      <div className="mt-1.5 flex items-baseline justify-between gap-2 px-0.5">
+                        <span className="truncate text-[11px] font-medium">
+                          {baseName(obj.key, prefs.showExtensions)}
+                        </span>
+                        <span className="ok-ink-muted font-mono-tech shrink-0 text-[9px]">
+                          {formatBytes(obj.size_bytes)}
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
@@ -646,20 +744,20 @@ export const FilesPage: React.FC<FilesPageProps> = ({
           ))}
         </div>
       ) : (
-        /* Linear Dense List Table */
-        <div className="overflow-x-auto rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900/60">
+        /* Swiss Archival Ledger (Hairline rows — zero card boxes) */
+        <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="border-b border-zinc-200 bg-zinc-50 text-[11px] uppercase tracking-wider text-zinc-500 dark:border-zinc-800 dark:bg-zinc-900">
-              <tr>
-                <th className="w-8 px-3 py-2.5" />
-                <th className="px-3 py-2.5 font-medium">Name</th>
-                <th className="px-3 py-2.5 font-medium">Size</th>
-                <th className="hidden px-3 py-2.5 font-medium sm:table-cell">Encryption</th>
-                <th className="hidden px-3 py-2.5 font-medium md:table-cell">Modified</th>
-                <th className="px-3 py-2.5 text-right font-medium">Actions</th>
+            <thead>
+              <tr className="ok-rule ok-ink-muted border-b font-mono-tech text-[10px] uppercase tracking-[0.16em]">
+                <th className="w-10 py-3 pr-2" />
+                <th className="py-3 pr-4 font-normal">Specimen</th>
+                <th className="hidden py-3 pr-4 font-normal sm:table-cell">Cipher</th>
+                <th className="py-3 pr-4 text-right font-normal">Size</th>
+                <th className="hidden py-3 pr-4 text-right font-normal md:table-cell">Modified</th>
+                <th className="py-3 text-right font-normal">Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800">
+            <tbody className="ok-rule divide-y">
               {items.map((obj) => {
                 const b = obj.bucket || activeBucket;
                 const ref = objectRef(b, obj.key);
@@ -673,60 +771,54 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                       e.preventDefault();
                       setContextMenu({ x: e.clientX, y: e.clientY, obj, bucket: b });
                     }}
-                    className="cursor-pointer transition hover:bg-zinc-50 dark:hover:bg-zinc-800/50"
+                    className="group cursor-pointer transition hover:bg-[var(--surface-hover)]"
                   >
                     <td
-                      className="px-3 py-2.5"
+                      className="py-3 pr-2"
                       onClick={(e) => {
                         e.stopPropagation();
                         toggleSelect(ref);
                       }}
                     >
                       {isSelected ? (
-                        <CheckSquare className="h-4 w-4 text-indigo-500" />
+                        <CheckSquare className="ok-accent-text h-4 w-4" />
                       ) : (
-                        <Square className="h-4 w-4 text-zinc-400" />
+                        <Square className="ok-ink-muted h-4 w-4" />
                       )}
                     </td>
-                    <td className="px-3 py-2.5 font-medium">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate">{baseName(obj.key, prefs.showExtensions)}</span>
-                      </div>
+                    <td className="py-3 pr-4 font-medium">
+                      <span className="truncate">{baseName(obj.key, prefs.showExtensions)}</span>
                     </td>
-                    <td className="px-3 py-2.5 text-zinc-500">{formatBytes(obj.size_bytes)}</td>
-                    <td className="hidden px-3 py-2.5 sm:table-cell">
+                    <td className="hidden py-3 pr-4 font-mono-tech text-[10px] uppercase sm:table-cell">
                       {obj.encryption ? (
-                        <span className="inline-flex items-center gap-1 rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500">
-                          <Lock className="h-2.5 w-2.5" /> AES-256-GCM
+                        <span className="inline-flex items-center gap-1.5" style={{ color: "var(--ok-green)" }}>
+                          <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: "var(--ok-green)" }} />
+                          AES-256-GCM
                         </span>
                       ) : (
-                        <span className="text-zinc-400">Plain</span>
+                        <span className="ok-ink-muted">Plain</span>
                       )}
                     </td>
-                    <td className="hidden px-3 py-2.5 text-zinc-500 md:table-cell">
+                    <td className="ok-ink-2 font-mono-tech py-3 pr-4 text-right text-[11px]">
+                      {formatBytes(obj.size_bytes)}
+                    </td>
+                    <td className="ok-ink-muted font-mono-tech hidden py-3 pr-4 text-right text-[11px] md:table-cell">
                       {formatDateWithPrefs(obj.updated_at, prefs)}
                     </td>
-                    <td
-                      className="px-3 py-2.5 text-right"
-                      onClick={(e) => e.stopPropagation()}
-                    >
+                    <td className="py-3 text-right" onClick={(e) => e.stopPropagation()}>
                       <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => toggleStar(b, obj.key)}
-                          className="rounded p-1 text-zinc-400 hover:text-amber-400"
-                          title="Star"
+                          className={`p-1 transition ${isStarred ? "ok-accent-text" : "ok-ink-muted hover:text-[var(--ink)]"}`}
+                          title="Mark"
                         >
-                          <Star
-                            className={`h-3.5 w-3.5 ${
-                              isStarred ? "fill-amber-400 text-amber-400" : ""
-                            }`}
-                          />
+                          <Star className={`h-3.5 w-3.5 ${isStarred ? "fill-current" : ""}`} />
                         </button>
                         <button
                           type="button"
                           onClick={() => onOpenShareModal(b, obj.key)}
-                          className="rounded p-1 text-zinc-400 hover:text-indigo-500"
+                          className="ok-ink-muted p-1 hover:text-[var(--ink)]"
                           title="Share"
                         >
                           <Share2 className="h-3.5 w-3.5" />
@@ -734,7 +826,7 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                         <button
                           type="button"
                           onClick={() => downloadObject(obj, b)}
-                          className="rounded p-1 text-zinc-400 hover:text-zinc-900 dark:hover:text-white"
+                          className="ok-ink-muted p-1 hover:text-[var(--ink)]"
                           title="Download"
                         >
                           <Download className="h-3.5 w-3.5" />
@@ -742,7 +834,8 @@ export const FilesPage: React.FC<FilesPageProps> = ({
                         <button
                           type="button"
                           onClick={() => deleteObject(obj, b)}
-                          className="rounded p-1 text-zinc-400 hover:text-rose-500"
+                          className="ok-ink-muted p-1 hover:opacity-80"
+                          style={{ color: "var(--ok-danger)" }}
                           title="Delete"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
@@ -757,10 +850,12 @@ export const FilesPage: React.FC<FilesPageProps> = ({
         </div>
       )}
 
-      {/* Bulk Selection Bar */}
+      {/* Selection Command Dock */}
       {selectedKeys.size > 0 && (
-        <div className="anim-slide-up fixed bottom-20 left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-2 rounded-full border border-zinc-200 bg-white/95 px-4 py-2 text-xs shadow-2xl backdrop-blur-md dark:border-zinc-700 dark:bg-zinc-900/95 sm:bottom-5 sm:w-auto sm:justify-center sm:gap-3">
-          <span className="font-semibold">{selectedKeys.size} selected</span>
+        <div className="ok-drawer-up ok-surface ok-rule fixed bottom-20 left-1/2 z-30 flex w-[calc(100vw-1.5rem)] max-w-sm -translate-x-1/2 items-center justify-between gap-3 rounded-full border px-5 py-2.5 shadow-2xl sm:w-auto sm:justify-center lg:bottom-6">
+          <span className="font-mono-tech text-[11px] uppercase tracking-[0.14em]">
+            {selectedKeys.size} Selected
+          </span>
           <button
             type="button"
             onClick={async () => {
@@ -769,32 +864,33 @@ export const FilesPage: React.FC<FilesPageProps> = ({
               );
               for (const o of targets) await downloadObject(o, o.bucket || activeBucket);
             }}
-            className="rounded-md px-2 py-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="font-mono-tech text-[10px] uppercase tracking-[0.14em] hover:underline"
           >
             Download
           </button>
           <button
             type="button"
             onClick={handleBulkDelete}
-            className="rounded-md px-2 py-1 text-rose-500 hover:bg-rose-500/10"
+            className="font-mono-tech text-[10px] uppercase tracking-[0.14em] hover:underline"
+            style={{ color: "var(--ok-danger)" }}
           >
             Delete
           </button>
           <button
             type="button"
             onClick={() => setSelectedKeys(new Set())}
-            className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200"
+            className="ok-ink-muted font-mono-tech text-[10px] uppercase tracking-[0.14em] hover:text-[var(--ink)]"
           >
             Clear
           </button>
         </div>
       )}
 
-      {/* Right-Click Context Menu */}
+      {/* Architectural Context Menu */}
       {contextMenu && (
         <div
           style={{ top: contextMenu.y, left: contextMenu.x }}
-          className="anim-pop fixed z-50 w-48 rounded-xl border border-zinc-200 bg-white p-1.5 text-xs shadow-2xl dark:border-zinc-800 dark:bg-zinc-900"
+          className="ok-dialog-in ok-surface ok-rule fixed z-50 w-52 rounded-md border p-1.5 text-xs shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           <button
@@ -803,9 +899,9 @@ export const FilesPage: React.FC<FilesPageProps> = ({
               onOpenLightbox(contextMenu.bucket, contextMenu.obj.key, items);
               setContextMenu(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 hover:bg-[var(--surface-hover)]"
           >
-            <Eye className="h-3.5 w-3.5" /> Preview
+            <Eye className="ok-ink-muted h-3.5 w-3.5" /> Open Viewing Room
           </button>
           <button
             type="button"
@@ -813,9 +909,9 @@ export const FilesPage: React.FC<FilesPageProps> = ({
               downloadObject(contextMenu.obj, contextMenu.bucket);
               setContextMenu(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 hover:bg-[var(--surface-hover)]"
           >
-            <Download className="h-3.5 w-3.5" /> Download (Decrypted)
+            <Download className="ok-ink-muted h-3.5 w-3.5" /> Download Decrypted
           </button>
           <button
             type="button"
@@ -823,9 +919,9 @@ export const FilesPage: React.FC<FilesPageProps> = ({
               onOpenShareModal(contextMenu.bucket, contextMenu.obj.key);
               setContextMenu(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 hover:bg-[var(--surface-hover)]"
           >
-            <Share2 className="h-3.5 w-3.5" /> Create Share Link
+            <Share2 className="ok-ink-muted h-3.5 w-3.5" /> Create Share Link
           </button>
           <button
             type="button"
@@ -834,20 +930,21 @@ export const FilesPage: React.FC<FilesPageProps> = ({
               showToast("Copied S3 URI", "info");
               setContextMenu(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+            className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 hover:bg-[var(--surface-hover)]"
           >
-            <Copy className="h-3.5 w-3.5" /> Copy S3 URI
+            <Copy className="ok-ink-muted h-3.5 w-3.5" /> Copy S3 URI
           </button>
-          <div className="my-1 border-t border-zinc-200 dark:border-zinc-800" />
+          <div className="ok-rule my-1 border-t" />
           <button
             type="button"
             onClick={() => {
               deleteObject(contextMenu.obj, contextMenu.bucket);
               setContextMenu(null);
             }}
-            className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-rose-500 hover:bg-rose-500/10"
+            className="flex w-full items-center gap-2.5 rounded px-2.5 py-2 hover:bg-[var(--surface-hover)]"
+            style={{ color: "var(--ok-danger)" }}
           >
-            <Trash2 className="h-3.5 w-3.5" /> Delete
+            <Trash2 className="h-3.5 w-3.5" /> Delete Specimen
           </button>
         </div>
       )}

@@ -142,9 +142,11 @@ export interface RecentFile {
   openedAt: string;
 }
 
+export type AccentId = "vermilion" | "chartreuse" | "cerulean" | "sage" | "brass";
+
 export interface UserPrefs {
   theme: "dark" | "light" | "system";
-  accent: "indigo" | "violet" | "emerald" | "blue" | "amber";
+  accent: AccentId;
   viewMode: "grid" | "list";
   sortBy: "date_desc" | "date_asc" | "name_asc" | "name_desc" | "size_desc" | "size_asc";
   defaultLanding: "dashboard" | "files" | "photos" | "recent" | "starred";

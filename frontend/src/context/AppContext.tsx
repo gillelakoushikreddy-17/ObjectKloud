@@ -124,10 +124,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const uploadAbortRef = useRef<AbortController | null>(null);
 
-  // Sync theme class and accent color attribute on <html>
+  // Sync theme class and signal pigment attribute on <html>
   useEffect(() => {
     const root = document.documentElement;
-    root.setAttribute("data-accent", prefs.accent || "indigo");
+    const validAccents = new Set(["vermilion", "chartreuse", "cerulean", "sage", "brass"]);
+    const activeAccent = validAccents.has(prefs.accent) ? prefs.accent : "vermilion";
+    root.setAttribute("data-accent", activeAccent);
+
     const resolveDark = () => {
       if (prefs.theme === "dark") return true;
       if (prefs.theme === "light") return false;
@@ -136,10 +139,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const apply = () => {
       if (resolveDark()) {
         root.classList.add("dark");
-        document.body.className = "bg-zinc-950 text-zinc-100 antialiased selection:bg-indigo-500/30 selection:text-indigo-200";
       } else {
         root.classList.remove("dark");
-        document.body.className = "bg-zinc-50 text-zinc-900 antialiased selection:bg-indigo-500/20 selection:text-indigo-900";
       }
     };
     apply();
