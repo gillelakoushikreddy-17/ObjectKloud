@@ -1,0 +1,3 @@
+[submodule "backend/embeddedDB"]
+	path = backend/embeddedDB
+	url = https://github.com/gillelakoushikreddy-17/embeddedDB.git
